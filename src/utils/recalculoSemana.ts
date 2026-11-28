@@ -95,6 +95,7 @@ export function recalcularSemanaTrasEdicion(r: ResultadoAsignacion, ctx: Context
     sin_aux_cierre: ctx.operativa.sinAuxCierre ?? DEFAULTS_OPERATIVOS.sin_aux_cierre,
     supervisor_jornada_completa: ctx.operativa.supervisorJornadaCompleta ?? DEFAULTS_OPERATIVOS.supervisor_jornada_completa,
     max_bloques_caja_aux_dia: ctx.operativa.maxBloquesCajaAuxDia,
+    ...(ctx.operativa.eventualNoSuperaAux ? { eventual_no_supera_aux: true } : {}),
   }
   const fijos = new Set(ctx.eventualesFijos ?? [])
 

@@ -45,6 +45,11 @@ export function ejecutarPasada3(
   // === PASO 3: Clonar deficit_2 como deficit actual ===
   const deficit_actual: number[][] = resultado_pasada2.deficit_2.map(fila => [...fila]);
 
+  // AH2-074: ningún eventual supera en la semana las horas de caja del AUX (con caja) que menos tiene.
+  const cajaAux = Object.values(resultado_pasada2.asignacion_aux)
+    .map(m => m.reduce((n, fila) => n + fila.filter(x => x === "CAJA").length, 0)).filter(n => n > 0);
+  const topeAux = input.eventual_no_supera_aux && cajaAux.length ? Math.min(...cajaAux) : Infinity;
+
   // === PASO 4: Para cada dia, cubrir slots con deficit usando eventuales ===
   const limite = slotLimiteCajaEventual(input.eventuales_caja_hora_limite) ?? SLOTS_POR_DIA;
   const maxBloques = input.max_bloques_caja_eventual_dia;
@@ -69,7 +74,7 @@ export function ejecutarPasada3(
       const disponibles: string[] = [];
       for (const [evId, matriz] of Object.entries(asignacion_eventual)) {
         const fila = matriz[dia];
-        if (fila[slot] !== "NO_USADO" || reservadoSector(input,evId,dia,slot) || horas_caja_por_eventual[evId]*2 >= topeEventual(input,evId)) continue;
+        if (fila[slot] !== "NO_USADO" || reservadoSector(input,evId,dia,slot) || horas_caja_por_eventual[evId]*2 >= Math.min(topeEventual(input,evId), topeAux)) continue;
         const cambioBloques = 1 - Number(fila[slot - 1] === "CAJA") - Number(fila[slot + 1] === "CAJA");
         if (!esMaxBloquesCajaEventual(maxBloques) || (bloques.get(evId) ?? 0) + cambioBloques <= maxBloques) {
           disponibles.push(evId);

@@ -243,6 +243,8 @@ export interface SemanaHistorial {
     francoMedioCorridos: boolean
     maxBloquesCajaEventualDia?: number
     maxBloquesCajaAuxDia?: number
+    /** AH2-074: ningún eventual con más caja semanal que el supervisor que menos tiene (por defecto, sí). */
+    eventualNoSuperaAux?: boolean
     eventualesCajaHoraLimite?: string
   }
   // #38: disponibilidad RESUELTA de la semana (patrón habitual + excepciones por
