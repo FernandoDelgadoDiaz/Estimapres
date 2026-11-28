@@ -500,12 +500,22 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
   ) * 0.5 // Cada franja son 0.5h
 
   // #7: capacidad con la MISMA definición de contrato que usa el motor (ficha acotada al máximo del perfil).
+  // AH2-071: las horas adicionales PART vigentes en la semana también cuentan (exacto: esas horas; hasta: de la
+  // ficha a ese máximo, según lo que el motor necesite).
+  const adicionalesSemana = esLunesISO(lunesSemana) ? horasAdicionalesDeReglas(reglas, lunesSemana) : {}
+  let horasCajerosMax = 0
   const horasCajeros = colaboradoresActivos.reduce((sum, col) => {
-    if (col.tipo === 'PART') return sum + resolverContratoHoras('PART', col.horasSemanales, PERFIL_HORAS_VIGENTE).topeHoras
-    if (col.tipo === 'FULL') return sum + (col.horasSemanales ?? 0)
+    if (col.tipo === 'PART') {
+      const ficha = resolverContratoHoras('PART', col.horasSemanales, PERFIL_HORAS_VIGENTE).topeHoras
+      const adic = adicionalesSemana[col.nombre]
+      horasCajerosMax += adic ? adic.horas : ficha
+      return sum + (adic?.modo === 'exacto' ? adic.horas : ficha)
+    }
+    if (col.tipo === 'FULL') { horasCajerosMax += col.horasSemanales ?? 0; return sum + (col.horasSemanales ?? 0) }
     return sum
   }, 0)
   const horasDisponibles = horasCajeros
+  const conAdicionales = Object.keys(adicionalesSemana).some(n => colaboradoresActivos.some(c => c.tipo === 'PART' && c.nombre === n))
 
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
@@ -695,7 +705,8 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
               <Indicador valor={`${formatoHoras(horasNecesariasEstimadas)}`} etiqueta="horas de caja necesarias (según el PDF)" />
               {/* AH2-050: son solo las horas de contrato de cajeros. Eventuales y supervisores también cubren caja,
                   pero cuánto lo decide el motor al generar: no se estima acá. */}
-              <Indicador valor={`${formatoHoras(horasDisponibles)}`} etiqueta="horas de contrato de cajeros (FULL y PART)" />
+              <Indicador valor={horasCajerosMax > horasDisponibles ? `${formatoHoras(horasDisponibles).replace(/ h$/, '')}–${formatoHoras(horasCajerosMax)}` : `${formatoHoras(horasDisponibles)}`}
+                etiqueta={conAdicionales ? 'horas de contrato de cajeros (FULL y PART), con horas adicionales PART' : 'horas de contrato de cajeros (FULL y PART)'} />
             </div>
             <p data-testid="capacidad-detalle" style={{ margin: '-8px 0 12px', fontSize: '13px', color: 'var(--text-muted)' }}>
               Los eventuales y los supervisores completan el resto: cuántas horas cubren lo calcula el motor al generar.
