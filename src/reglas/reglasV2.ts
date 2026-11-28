@@ -433,6 +433,7 @@ export function compilarParaMotor(res: ResolucionSemana, ctx: ContextoSemana): C
     francoMedioCorridos: DEFAULTS_OPERATIVOS.franco_medio_corridos,
     // AH2-070: sin representación propia en el modelo v2 todavía: rige el valor por defecto.
     maxBloquesCajaAuxDia: MAX_BLOQUES_CAJA_AUX_POR_DEFECTO,
+    eventualNoSuperaAux: true,
   }
   const campo = {
     apertura_solo_aux: 'aperturaSoloAux', sin_aux_cierre: 'sinAuxCierre',

@@ -736,6 +736,8 @@ export const MAX_BLOQUES_CAJA_AUX_POR_DEFECTO = 2
 export interface ConfigOperativa extends PoliticaRecursos {
   maxBloquesCajaEventualDia?: number
   maxBloquesCajaAuxDia?: number
+  /** AH2-074: ningún eventual con más caja semanal que el supervisor que menos tiene. */
+  eventualNoSuperaAux?: boolean
   eventualesCajaHoraLimite?: string
   aperturaSoloAux: boolean
   sinAuxCierre: boolean
@@ -816,6 +818,8 @@ export function configOperativaDeReglas(reglas: ReglaConfigurable[], fechaLunes:
     // AH2-070: sin regla, 2 tramos por día; con la regla desactivada, sin límite.
     ...(!bloquesAux ? { maxBloquesCajaAuxDia: MAX_BLOQUES_CAJA_AUX_POR_DEFECTO } : bloquesAux.activa && bloquesAux.cantidad ? { maxBloquesCajaAuxDia: bloquesAux.cantidad } : {}),
     ...(cierre?.activa ? { eventualesCajaHoraLimite: cierre.hora ?? '' } : {}),
+    // AH2-074 (propietario, 28/11/2026): regla general de todas las sucursales.
+    eventualNoSuperaAux: true,
     aperturaSoloAux: valorReglaOperativa(reglas, 'apertura_solo_aux', fechaLunes),
     sinAuxCierre: valorReglaOperativa(reglas, 'sin_aux_cierre', fechaLunes),
     supervisorJornadaCompleta: valorReglaOperativa(reglas, 'supervisor_jornada_completa', fechaLunes),

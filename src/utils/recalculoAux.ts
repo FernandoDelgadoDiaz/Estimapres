@@ -99,6 +99,7 @@ export function recalcularCajaAux(
       sin_aux_cierre: operativa?.sinAuxCierre ?? DEFAULTS_OPERATIVOS.sin_aux_cierre,
       supervisor_jornada_completa: operativa?.supervisorJornadaCompleta ?? DEFAULTS_OPERATIVOS.supervisor_jornada_completa,
       max_bloques_caja_aux_dia: operativa?.maxBloquesCajaAuxDia,
+      ...(operativa?.eventualNoSuperaAux ? { eventual_no_supera_aux: true } : {}),
     },
     { jornadas_full: {}, jornadas_part: {}, deficit_1, infactibles: [] }
   )

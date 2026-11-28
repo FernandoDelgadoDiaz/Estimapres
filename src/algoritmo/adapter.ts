@@ -168,6 +168,8 @@ export interface OpcionesGeneracion extends PoliticaRecursos, EntradaCondiciones
   maxBloquesCajaEventualDia?: number
   /** AH2-070: tramos de caja por día de cada supervisor. */
   maxBloquesCajaAuxDia?: number
+  /** AH2-074: ningún eventual con más caja semanal que el supervisor que menos tiene. */
+  eventualNoSuperaAux?: boolean
   /** AH2-071: horas adicionales PART vigentes, por nombre. */
   horasAdicionales?: Record<string, { modo: 'exacto' | 'hasta'; horas: number }>
   /** AH2-070: nombres de cajeros que no deberían repetir franco el domingo. */
@@ -306,6 +308,7 @@ export function convertirInputAV2(
     topes_caja_eventual_contrato: opciones?.topes_caja_eventual_contrato,
     max_bloques_caja_eventual_dia: opciones?.maxBloquesCajaEventualDia,
     max_bloques_caja_aux_dia: opciones?.maxBloquesCajaAuxDia,
+    ...(opciones?.eventualNoSuperaAux ? { eventual_no_supera_aux: true } : {}),
     ...(opciones?.domingoFrancoEvitar?.length ? { domingo_franco_evitar: [...new Set(opciones.domingoFrancoEvitar
       .map(n => colaboradores.find(c => c.nombre === n && (c.rol === 'FULL' || c.rol === 'PART'))?.id).filter((x): x is string => !!x))] } : {}),
     eventuales_caja_hora_limite: opciones?.eventualesCajaHoraLimite,

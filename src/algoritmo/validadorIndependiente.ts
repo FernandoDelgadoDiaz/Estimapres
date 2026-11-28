@@ -140,6 +140,8 @@ export interface OperativaValidacion extends PoliticaRecursos {
   maxBloquesCajaEventualDia?: number
   /** AH2-070: tramos de caja por día de cada supervisor. */
   maxBloquesCajaAuxDia?: number
+  /** AH2-074: ningún eventual con más caja semanal que el AUX (con caja) que menos tiene. */
+  eventualNoSuperaAux?: boolean
   eventualesCajaHoraLimite?: string
   aperturaSoloAux: boolean
   sinAuxCierre?: boolean
@@ -552,6 +554,17 @@ function validarReglasOperativas(
     const fila = m[d] ?? []
     const tramos = fila.filter((enCaja, s) => enCaja && !fila[s - 1]).length
     if (tramos > op.maxBloquesCajaAuxDia) v.push({ codigo: 'OP_AUX_MAX_TRAMOS', nivel: 'OPERATIVA', colaboradorId: id, dia: d, detalle: `${nombre(id)}: ${tramos} tramos de caja el ${DIAS[d]} (máximo ${op.maxBloquesCajaAuxDia}).` })
+  }
+  // AH2-074: ningún EVENTUAL con más horas de caja en la semana que el supervisor con caja que menos tiene.
+  if (op.eventualNoSuperaAux) {
+    const horasAux = [...auxCaja.values()].map(m => m.reduce((n, f) => n + (f ?? []).filter(Boolean).length, 0)).filter(n => n > 0)
+    if (horasAux.length) {
+      const minimo = Math.min(...horasAux)
+      for (const ev of (e.cajaEventual ?? []).filter(a => porId.get(a.colaboradorId)?.contrato === 'EVENTUAL')) {
+        const n = ev.slotsCajaPorDia.reduce((t, f) => t + (f ?? []).filter(Boolean).length, 0)
+        if (n > minimo) v.push({ codigo: 'OP_EVENTUAL_SUPERA_AUX', nivel: 'OPERATIVA', colaboradorId: ev.colaboradorId, detalle: `${nombre(ev.colaboradorId)}: ${n / 2} h de caja en la semana, más que el supervisor que menos tiene (${minimo / 2} h).` })
+      }
+    }
   }
   const maxBloques = op.maxBloquesCajaEventualDia
   const limite = slotLimiteCajaEventual(op.eventualesCajaHoraLimite)

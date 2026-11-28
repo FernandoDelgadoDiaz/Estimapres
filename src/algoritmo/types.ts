@@ -74,6 +74,8 @@ export interface InputAlgoritmo extends PoliticaRecursos, EntradaCondiciones {
   max_bloques_caja_eventual_dia?: number;
   /** AH2-070: tope de tramos de caja por día de cada AUX. */
   max_bloques_caja_aux_dia?: number;
+  /** AH2-074: ningún EVENTUAL suma en la semana más horas de caja que el AUX (con caja) que menos tiene. */
+  eventual_no_supera_aux?: boolean;
   /** AH2-070: ids de cajeros que no deberían repetir franco el domingo (reparto parejo; la cobertura va primero). */
   domingo_franco_evitar?: string[];
   eventuales_caja_hora_limite?: string;
