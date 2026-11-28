@@ -10,7 +10,7 @@ Resultado: A válido en las 9 combinaciones (antes inválido en 2); s4 sube de 9
 
 **AH2-072 (decisión del propietario: «opción 2», cobertura primero también frente a picos):** en la misma rama `fix/auditoria-2` (selector `mejor` del orquestador) y en aliada-optimizer rama `feat/ah2-072-cobertura-primero` (búsqueda: solo exige no cubrir menos que A; selección: más cobertura gana, a igual cobertura rige la protección de picos). Pruebas `ah2072.test.ts` y `test_ah2072_cobertura_primero_frente_a_picos`.
 
-**Fusionado 27/11 (sin publicar):** app `main@8217991` (auditoría 2 + AH2-072), motor `feat/minimo-impacto-semanal@4b07a3c`. Publicar: Cloud Run `optimizer:4b07a3c` primero, después Netlify.
+**PUBLICADO 28/11 (por el propietario):** Cloud Run `aliada-optimizer-00011-5mn` (imagen `optimizer:4b07a3c`, 4 vCPU, `AH2_SEARCH_WORKERS=4`) y después Netlify `main@8217991` (deploy `6b0a16eca7caece0f5bf162f`, 19:59 UTC). Producción incluye AH2-066…072 y la auditoría 2. Próximo: regenerar la semana 30/11.
 
 **Medición 28/11 (tiempo del motor B, 4 núcleos, 091 v5):** 2 / 5 / 10 min dan la misma cobertura (s2: 97,2 % demostrado óptimo en 2 min; s5: 99,0 / 98,9 / 99,1 %). Más tiempo no vale la pena: se mantiene 120 s. El reparto de tiempo por fases (rama `exp/reparto-tiempo-fases` de aliada-optimizer) empeora la cobertura (s2 96,2 %, s5 94,6 %): descartado. Las mediciones anteriores con 1 núcleo subestimaban al motor B. Verificar que Cloud Run tenga `AH2_SEARCH_WORKERS=4` y 4 vCPU.
 
