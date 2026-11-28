@@ -1,4 +1,20 @@
-## PUNTO ÚNICO DE RETOMA — Auditoría 2 (después de AH2-066…071) · 27/11/2026, Claude
+## PUNTO ÚNICO DE RETOMA — AH2-073/074 (eventuales y supervisores) · 28/11/2026, Claude
+
+**Producción:** Cloud Run `aliada-optimizer-00011-5mn` (`optimizer:4b07a3c`, 4 vCPU); Netlify `main@8217991`. Fusionado sin publicar: `main@b0e9a6e` (indicador de horas con adicionales, PR #98).
+
+**En ramas (sin fusionar):** app `feat/ah2-074-eventual-no-supera-aux`; motor `feat/ah2-073-adicionales-eventuales` (aliada-optimizer).
+- AH2-073: con horas adicionales, B minimiza horas de eventuales y la diferencia de caja entre supervisores.
+- AH2-074 (regla general): ningún eventual con más caja semanal que el supervisor con caja que menos tiene; A, B y validadores.
+- Auditoría del horario v6 de la 091: el pico 20:00–21:30 lo descubren la regla «eventuales hasta 20:00» (cargada el 28/11) y Silva/Berón fijos a la mañana (sin la mañana fija: 100 %). El propietario vuelve a 21:00 (lo carga él).
+- Medición final con la regla (reglas reales, 21:00): 98,9–99,2 %, eventuales máx. 9 h ≤ supervisores mín. 9,5 h; A y B válidos. Ojo: en otros casos la regla puede costar cobertura (es estricta).
+- Pruebas: Vitest 709, Playwright 25, build OK, pytest 190 (incluye test_ah2074).
+
+### Pendiente
+- OK del propietario para fusionar las dos ramas y publicar (Cloud Run primero, después Netlify).
+- Hallazgo: con tus reglas, 15 min de CP-SAT solo-cobertura llega a 98 % vs 97 % en 2 min con todos los criterios: hay margen de mejora del motor (a estudiar).
+---
+
+## RELEVO ANTERIOR — Auditoría 2 (después de AH2-066…071) · 27/11/2026, Claude
 
 **Producción:** Netlify `main@5530e2c`; Cloud Run `aliada-optimizer-00010` (imagen `aaa0f40`). Fusionado sin publicar: app `main@1b77d28` (AH2-066…071), motor `feat/minimo-impacto-semanal@52ff894`.
 
