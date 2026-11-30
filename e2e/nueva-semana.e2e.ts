@@ -31,7 +31,7 @@ const eventual = {
   activo: true,
 }
 
-async function preparar(page: Page, auxiliarInvalido = false, extra: { auxiliares?: unknown[]; reglas?: unknown[] } = {}) {
+async function preparar(page: Page, auxiliarInvalido = false, extra: { auxiliares?: unknown[]; reglas?: unknown[]; ruta?: string } = {}) {
   const externas: string[] = []
   await page.route('**/*', async route => {
     const url = new URL(route.request().url())
@@ -49,7 +49,7 @@ async function preparar(page: Page, auxiliarInvalido = false, extra: { auxiliare
     localStorage.setItem('aliada_eventuales::900', JSON.stringify([eventual]))
     if (reglas) localStorage.setItem('aliada_reglas_configurables::900', JSON.stringify(reglas))
   }, { cajeros: CAJEROS_DE_PRUEBA, auxiliares: extra.auxiliares ?? AUXILIARES_DE_PRUEBA, eventual, auxiliarInvalido, reglas: extra.reglas })
-  await page.goto('/nueva-semana')
+  await page.goto(extra.ruta ?? '/nueva-semana')
   await page.locator('input[type=file]').setInputFiles({
     name: 'demanda-prueba.pdf',
     mimeType: 'application/pdf',
@@ -355,6 +355,7 @@ test('AH2-060: el modo prueba se ve junto al botón y lo generado no se guarda',
   if (process.env.SP) await caja.screenshot({ path: process.env.SP + '/ah2060-modo-prueba.png' })
   await page.getByRole('button', { name: 'Generar prueba (no se guarda)' }).click()
   await expect(page.getByTestId('resultado-prueba')).toContainText('PRUEBA NO GUARDADA')
+  await expect(page.getByTestId('detalle-busqueda')).toHaveCount(0) // la auditoría no se ve sin ?auditoria
   const despues = await page.evaluate(() => JSON.parse(localStorage.getItem('aliada_historial_semanas::900') ?? '[]').length)
   expect(despues).toBe(antes)
   // Pasar a producción: se guarda ESTA prueba tal cual, sin regenerar.
@@ -403,4 +404,16 @@ test('AH2-065: con una regla por persona con fechas, Nueva semana no se queda en
   await expect(page.getByText('Arrastrá el PDF acá')).toBeVisible()
   await expect(page.getByTestId('error-pantalla')).toHaveCount(0)
   expect(errores).toEqual([])
+})
+
+test('Auditoría (solo con ?auditoria): aporte de cajeros, supervisores y eventuales a la cobertura', async ({ page }) => {
+  await preparar(page, false, { ruta: '/nueva-semana?auditoria' })
+  await expect(page.getByText('Hay supervisor en todo el horario de la sucursal.')).toBeVisible()
+  await page.getByTestId('modo-prueba').check()
+  await page.getByRole('button', { name: 'Generar prueba (no se guarda)' }).click()
+  await expect(page.getByTestId('resultado-prueba')).toContainText('PRUEBA NO GUARDADA')
+  const det = page.getByTestId('detalle-busqueda')
+  await expect(det).toBeVisible()
+  await det.locator('summary').click()
+  await expect(page.getByTestId('aportes-cobertura')).toContainText(/Cobertura [\d,]+ % = cajeros [\d,]+ % .* \+ supervisores [\d,]+ % .* \+ eventuales [\d,]+ %/)
 })
