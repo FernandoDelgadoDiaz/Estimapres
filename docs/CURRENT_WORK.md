@@ -16,6 +16,7 @@
 **30/11 14:53 UTC:** publicado en «Auditoría» el aporte de cajeros / supervisores / eventuales a la cobertura (PR #103, Netlify `main@02e52ef`), en orden de cascada y sin cajas de más; solo con `?auditoria`.
 
 ### Pendiente
+- PROYECTO FUTURO (idea del propietario, 30/11): corregir el POM con el tráfico real. Hay un reporte aparte (cámaras + fila única) con la «desviación de cajas de equilibrio» por media hora: lo que pasó, mientras el POM es lo que se pronostica. Estándar de servicio (igual para todas las sucursales): 1 pagando + 2 esperando por caja abierta → cajas necesarias = clientes en fila y pagando ÷ 3. Plan: con 3–4 semanas de reporte (idealmente exportado) + los POM de esas semanas, medir el error sistemático por día/franja, probar en laboratorio un POM corregido y, si funciona, aplicarlo en la app como opción visible y desactivable, excluyendo semanas atípicas. Semana 24–30/11: sobran cajas de día (+1 a +4) y faltan de noche, peor el domingo 19:30–21:30 (hasta −2,7).
 - Reglas por persona de la 091 (horas adicionales, Silva/Berón mañana, franco jueves Soruco) vencen el 06/12: el propietario decide si extenderlas.
 - Opcional: mostrar la auditoría también en Horarios (semanas guardadas) con `?auditoria`.
 - Período de estabilización sugerido: 1–2 semanas sin reglas nuevas, revisando cada PDF.
