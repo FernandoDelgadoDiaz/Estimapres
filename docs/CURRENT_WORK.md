@@ -11,6 +11,8 @@
 
 **Cierre del 30/11 (madrugada):** auditoría del motor B publicada — Cloud Run `aliada-optimizer-00014-269` (`optimizer:34c0aa3`, publicado desde GitHub Actions) y Netlify `main@b908bb0` (PR #101). Cada horario generado guarda `hibrido.busquedaB` (combinaciones posibles en log10, variables, restricciones, ramas, descartes, segundos por fase). Visible solo con `/nueva-semana?auditoria` (para el propietario, no para supervisores). Las semanas generadas antes (incluida la 30/11 v11) no tienen estos datos.
 
+**30/11 12:42 UTC:** publicado «Pasar a producción» del modo prueba (PR #102, Netlify `main@f153c13`): una prueba que cumple las reglas se guarda tal cual como versión nueva, sin regenerar.
+
 ### Pendiente
 - Reglas por persona de la 091 (horas adicionales, Silva/Berón mañana, franco jueves Soruco) vencen el 06/12: el propietario decide si extenderlas.
 - Opcional: mostrar la auditoría también en Horarios (semanas guardadas) con `?auditoria`.
