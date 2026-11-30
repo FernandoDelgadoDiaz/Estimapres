@@ -9,7 +9,12 @@
 - Medición final con la regla (reglas reales, 21:00): 98,9–99,2 %, eventuales máx. 9 h ≤ supervisores mín. 9,5 h; A y B válidos. Ojo: en otros casos la regla puede costar cobertura (es estricta).
 - Pruebas: Vitest 709, Playwright 25, build OK, pytest 190 (incluye test_ah2074).
 
+**Cierre del 30/11 (madrugada):** auditoría del motor B publicada — Cloud Run `aliada-optimizer-00014-269` (`optimizer:34c0aa3`, publicado desde GitHub Actions) y Netlify `main@b908bb0` (PR #101). Cada horario generado guarda `hibrido.busquedaB` (combinaciones posibles en log10, variables, restricciones, ramas, descartes, segundos por fase). Visible solo con `/nueva-semana?auditoria` (para el propietario, no para supervisores). Las semanas generadas antes (incluida la 30/11 v11) no tienen estos datos.
+
 ### Pendiente
+- Reglas por persona de la 091 (horas adicionales, Silva/Berón mañana, franco jueves Soruco) vencen el 06/12: el propietario decide si extenderlas.
+- Opcional: mostrar la auditoría también en Horarios (semanas guardadas) con `?auditoria`.
+- Período de estabilización sugerido: 1–2 semanas sin reglas nuevas, revisando cada PDF.
 - ~~Cuenta de servicio~~ HECHO 30/11: publicación del motor desde GitHub Actions (`aliada-optimizer` → workflow «Publicar motor en Cloud Run», solo a mano, identidad federada sin claves, cuenta `gh-deploy-optimizer`). Prueba OK: `aliada-optimizer-00013-zkm` (`optimizer:e5741fc`). Publicar = lanzar ese workflow con el OK del propietario.
 - Tope de 9 h de eventuales: corregido y publicado (PR #100, Netlify `main@4303f84`); la causa era el recálculo tras edición manual.
 - Hallazgo: con tus reglas, 15 min de CP-SAT solo-cobertura llega a 98 % vs 97 % en 2 min con todos los criterios: hay margen de mejora del motor (a estudiar).
