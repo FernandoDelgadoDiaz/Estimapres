@@ -357,6 +357,16 @@ test('AH2-060: el modo prueba se ve junto al botón y lo generado no se guarda',
   await expect(page.getByTestId('resultado-prueba')).toContainText('PRUEBA NO GUARDADA')
   const despues = await page.evaluate(() => JSON.parse(localStorage.getItem('aliada_historial_semanas::900') ?? '[]').length)
   expect(despues).toBe(antes)
+  // Pasar a producción: se guarda ESTA prueba tal cual, sin regenerar.
+  const pasar = page.getByTestId('prueba-a-produccion')
+  await expect(pasar).toBeVisible()
+  const boton = page.getByTestId('guardar-prueba')
+  await expect(boton).toBeEnabled()
+  page.once('dialog', d => d.accept())
+  await boton.click()
+  await expect(page.getByTestId('resultado-prueba')).toHaveCount(0)
+  const guardadas = await page.evaluate(() => JSON.parse(localStorage.getItem('aliada_historial_semanas::900') ?? '[]').length)
+  expect(guardadas).toBe(antes + 1)
 })
 
 test('AH2-062: con más francos en un día que el máximo, explica por qué no genera (sin códigos)', async ({ page }) => {
