@@ -176,7 +176,7 @@ function construirSalida(x:{candidatos:Record<'A'|'B',Record<string,unknown>>;si
  return {
   version:VERSION_SALIDA,noOficial:true as const,publicable:false as const,
   leyenda:'PRUEBA NO OFICIAL — laboratorio híbrido. No es un horario aprobado ni publicado.',
-  origen:x.origen,motivoSeleccion:x.motivo,candidatos:x.candidatos,estadoB:x.estadoB,fasesB:x.respuestaB?.fases??[],hashEntrada:x.hash,
+  origen:x.origen,motivoSeleccion:x.motivo,candidatos:x.candidatos,estadoB:x.estadoB,fasesB:x.respuestaB?.fases??[],estadisticasB:x.respuestaB?.estadisticas??null,hashEntrada:x.hash,
   propuesta:elegido?.r??null,
   coberturaPomPct:m?.coberturaPct??null,demandaHoras:m?.demandaHoras??null,faltantesHoras:m?.faltantesHoras??null,sobrantesHoras:m?.sobrantesHoras??null,
   equilibrioSemanal:m?{activo:input.equilibrio_semanal_version===1||input.equilibrio_semanal_version===2,version:input.equilibrio_semanal_version??null,...medirEquilibrio(input,m.faltantesPorFranja)}:null,

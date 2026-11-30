@@ -14,6 +14,7 @@ import { francosFijosPorDia, necesidadPorDia, supervisoresDeFrancoPorDia, topesF
 import { useAsignacion } from '../hooks/useAsignacion'
 import { useReglas } from '../hooks/useReglas'
 import { apoyoDeHibrido } from '../contingencias/semana'
+import { DetalleBusqueda } from '../components/resultado/DetalleBusqueda'
 import { useHistorial } from '../hooks/useHistorial'
 import { useCorrecciones } from '../hooks/useCorrecciones'
 import DisponibilidadSemana from '../components/semana/DisponibilidadSemana'
@@ -1230,6 +1231,7 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
           {resumenResultado && (
             <Tarjeta etiqueta="Resumen de la semana"><ResumenCobertura resumen={resumenResultado} /></Tarjeta>
           )}
+          {resultado?.hibrido?.busquedaB && <DetalleBusqueda b={resultado.hibrido.busquedaB} origen={resultado.hibrido.origen} />}
 
           {validacion && !(hayPendiente && !semanaGuardadaId) && (() => {
             const e = estadoSupervisor(validacion)
