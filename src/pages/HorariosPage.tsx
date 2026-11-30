@@ -20,7 +20,7 @@ import { getSucursalActual } from '../utils/sucursal'
 import TablaHorarios from '../components/semana/TablaHorarios'
 import CoberturaLive from '../components/semana/CoberturaLive'
 import PanelAusencia, { type PersonaSemana } from '../components/semana/PanelAusencia'
-import { apoyoDeSemana, inicioLunesSiguiente, notaContingencia, versionPorContingencia } from '../contingencias/semana'
+import { apoyoDeHibrido, apoyoDeSemana, inicioLunesSiguiente, notaContingencia, versionPorContingencia } from '../contingencias/semana'
 import type { EntradaReparacion } from '../contingencias/reparar'
 import type { AusenciaCargada, ExcepcionSemanal, SemanaHistorial } from '../types'
 
@@ -193,7 +193,12 @@ export default function HorariosPage() {
     const editado = aplicarEdicionConRecalculo(
       resultadoActual, colaboradorId, dia, nueva, nombrePorId[colaboradorId] ?? colaboradorId,
       necesidadFranjas && operativa
-        ? { necesidadFranjas, operativa, nombrePorId, disponibilidad: ultimaSemana.disponibilidadSemana }
+        ? (() => {
+            // Topes semanales y disponibilidad de caja con que se generó la semana: la edición no puede pasarlos.
+            const apoyo = ultimaSemana.hibrido ? apoyoDeHibrido(ultimaSemana.hibrido) : null
+            return { necesidadFranjas, operativa, nombrePorId, disponibilidad: ultimaSemana.disponibilidadSemana,
+              ...(apoyo ? { disponibilidadEventualMatriz: apoyo.disponibilidadEventual, topesEventualSlots: apoyo.topesEventualSlots, reservasEventual: apoyo.reservasEventual } : {}) }
+          })()
         : undefined,
     )
 

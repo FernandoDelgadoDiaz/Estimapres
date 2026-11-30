@@ -13,6 +13,7 @@ import { mesDeSemana, rotacionMensual } from '../utils/rotacionMensual'
 import { francosFijosPorDia, necesidadPorDia, supervisoresDeFrancoPorDia, topesFrancosPorDia } from '../utils/topesFrancos'
 import { useAsignacion } from '../hooks/useAsignacion'
 import { useReglas } from '../hooks/useReglas'
+import { apoyoDeHibrido } from '../contingencias/semana'
 import { useHistorial } from '../hooks/useHistorial'
 import { useCorrecciones } from '../hooks/useCorrecciones'
 import DisponibilidadSemana from '../components/semana/DisponibilidadSemana'
@@ -423,9 +424,12 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
     })
     // #38: recalcular la cascada (AUX + eventuales + cobertura) con la configuración
     // y la disponibilidad resuelta con que se generó la semana.
+    // Topes semanales y disponibilidad de caja con que se generó la semana: la edición no puede pasarlos.
+    const apoyo = resultado?.hibrido ? apoyoDeHibrido(resultado.hibrido) : null
     editarJornada(colaboradorId, dia, nueva, nombrePorId[colaboradorId], ctxValidacion?.operativa ? {
       necesidadFranjas: necesidad.map(f => [...f.necesidad]), nombrePorId, operativa: ctxValidacion.operativa,
       disponibilidad: Object.fromEntries([...ctxValidacion.auxiliares, ...ctxValidacion.eventuales].map(p => [p.id, [...p.horarioSemanal]])),
+      ...(apoyo ? { disponibilidadEventualMatriz: apoyo.disponibilidadEventual, topesEventualSlots: apoyo.topesEventualSlots, reservasEventual: apoyo.reservasEventual } : {}),
     } : undefined)
     if (semanaGuardadaId) actualizarSemana(semanaGuardadaId, { editadoManualmente: true })
   }

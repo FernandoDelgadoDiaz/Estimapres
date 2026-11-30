@@ -198,3 +198,23 @@ describe('#38 semanas históricas sin datos completos', () => {
     expect(estadoValidacion(v)).toMatch(/^SIN VERIFICAR: La semana no registró su configuración operativa/)
   })
 })
+
+describe('Topes semanales de eventuales al editar (corrección del 30/11)', () => {
+  const base = () => generar(ON, AUX_S47, EV_08)
+  const total = (r: ResultadoAsignacion, id: string) => r.cajaEventual!.find(e => e.colaboradorId === id)?.slotsCajaPorDia.flat().filter(Boolean).length ?? 0
+
+  it('el recálculo tras una edición no supera el tope semanal de cada eventual, contando lo fijado a mano', () => {
+    const r0 = base()
+    const ids = (r0.cajaEventual ?? []).map(e => e.colaboradorId)
+    const topes = Object.fromEntries(ids.map(id => [id, 4]))
+    // Se fija a mano el lunes de ev-T1 (2 h) y se recorta a un cajero para abrir déficit.
+    const cajero = r0.horarios.find(h => h.rolGeneral === 'cajero' && !h.jornadas[2].esFranco)!
+    const conTope = (r: ResultadoAsignacion, id: string, dia: number, turnos: { inicio: string; fin: string }[]) =>
+      aplicarEdicionConRecalculo(r, id, dia, { esFranco: turnos.length === 0, turnos }, nombrePorId[id] ?? id,
+        { necesidadFranjas, operativa: ON, nombrePorId, disponibilidad, topesEventualSlots: topes })
+    const r1 = conTope(r0, 'ev-T1', 0, [{ inicio: '15:00', fin: '17:00' }])
+    const r2 = conTope(r1, cajero.colaboradorId, 2, [])
+    for (const id of ids) expect(total(r2, id)).toBeLessThanOrEqual(4)
+    expect(total(r2, 'ev-T1')).toBe(4) // las 4 franjas fijadas consumen todo su tope
+  })
+})
