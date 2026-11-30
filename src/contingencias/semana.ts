@@ -27,6 +27,33 @@ export interface ApoyoSemana {
   faltan: string[]
 }
 
+/**
+ * Disponibilidad de caja, topes semanales (incluidos los máximos por contrato de origen de la sucursal) y reservas
+ * de los eventuales, tal como los compiló el motor al generar la semana. Lo usan la búsqueda de cobertura y el
+ * recálculo tras una edición manual, para que ninguno se salga de los topes. null si no se puede compilar.
+ */
+export function apoyoDeHibrido(hibrido: NonNullable<SemanaHistorial['hibrido']>): Omit<ApoyoSemana, 'faltan'> | null {
+  try {
+    const { input } = compilarDisponibilidadCaja(compilarCondiciones(hibrido.entrada).input)
+    const ui = hibrido.uiPorMotor
+    const disponibilidadEventual: Record<string, boolean[][]> = {}
+    const topes: Record<string, number> = {}
+    const reservas: Record<string, boolean[][]> = {}
+    for (const [m, matriz] of Object.entries(input.disponibilidad_eventual)) {
+      const id = ui[m] ?? m
+      disponibilidadEventual[id] = matriz.map(f => f.map(v => v !== 'NO_DISPONIBLE'))
+      const tope = input.max_caja_eventual_slots?.[m]
+      if (tope !== undefined) topes[id] = tope
+      const r = input.reservas_sector_eventual?.[m]
+      if (r) reservas[id] = r
+    }
+    return { disponibilidadEventual, topesEventualSlots: topes, reservasEventual: Object.keys(reservas).length ? reservas : undefined,
+      finCajeros: hibrido.entrada.cajeros_fin_hora_limite ?? FIN_CAJEROS_POR_DEFECTO }
+  } catch {
+    return null
+  }
+}
+
 export function apoyoDeSemana(semana: SemanaHistorial, eventuales: Eventual[]): ApoyoSemana {
   const faltan = [
     !semana.necesidadFranjas && 'la necesidad de cajas del POM',
@@ -35,25 +62,9 @@ export function apoyoDeSemana(semana: SemanaHistorial, eventuales: Eventual[]): 
   ].filter((x): x is string => !!x)
   const idsEv = [...new Set([...semana.horarios.filter(h => h.rolGeneral === 'eventual_sector').map(h => h.colaboradorId), ...(semana.cajaEventual ?? []).map(e => e.colaboradorId)])]
   if (semana.hibrido) {
-    try {
-      const { input } = compilarDisponibilidadCaja(compilarCondiciones(semana.hibrido.entrada).input)
-      const ui = semana.hibrido.uiPorMotor
-      const disponibilidadEventual: Record<string, boolean[][]> = {}
-      const topes: Record<string, number> = {}
-      const reservas: Record<string, boolean[][]> = {}
-      for (const [m, matriz] of Object.entries(input.disponibilidad_eventual)) {
-        const id = ui[m] ?? m
-        disponibilidadEventual[id] = matriz.map(f => f.map(v => v !== 'NO_DISPONIBLE'))
-        const tope = input.max_caja_eventual_slots?.[m]
-        if (tope !== undefined) topes[id] = tope
-        const r = input.reservas_sector_eventual?.[m]
-        if (r) reservas[id] = r
-      }
-      return { disponibilidadEventual, topesEventualSlots: topes, reservasEventual: Object.keys(reservas).length ? reservas : undefined,
-        finCajeros: semana.hibrido.entrada.cajeros_fin_hora_limite ?? FIN_CAJEROS_POR_DEFECTO, faltan }
-    } catch {
-      faltan.push('la configuración del motor guardada con la semana')
-    }
+    const a = apoyoDeHibrido(semana.hibrido)
+    if (a) return { ...a, faltan }
+    faltan.push('la configuración del motor guardada con la semana')
   }
   return {
     disponibilidadEventual: Object.fromEntries(idsEv.map(id => [id, matrizDeHorario(semana.disponibilidadSemana?.[id])])),

@@ -144,6 +144,15 @@ export function recalcularSemanaTrasEdicion(r: ResultadoAsignacion, ctx: Context
     cajaEventual = [...cajaEvPrev.values()]
     avisos.push('No se recalcularon los eventuales: falta su disponibilidad resuelta de esta semana (semana anterior a #38). La validación informa cualquier duplicación de cobertura.')
   } else {
+    // Topes semanales (individuales, por contrato de origen y AH2-074) descontando lo ya fijado a mano esa semana.
+    const usadosFijos = (id: string) => DIAS.reduce((n, d) => n + (fijos.has(`${id}|${d}`) ? (cajaEvPrev.get(id)?.slotsCajaPorDia[d] ?? []).filter(Boolean).length : 0), 0)
+    const cajaAuxSlots = cajaAux.map(a => a.slotsCajaPorDia.flat().filter(Boolean).length).filter(n => n > 0)
+    const topeAux = ctx.operativa.eventualNoSuperaAux && cajaAuxSlots.length ? Math.min(...cajaAuxSlots) : undefined
+    const topesRestantes: Record<string, number> = {}
+    for (const id of idsEv) {
+      const t = Math.min(ctx.topesEventualSlots?.[id] ?? Infinity, topeAux ?? Infinity)
+      if (Number.isFinite(t)) topesRestantes[id] = Math.max(0, t - usadosFijos(id))
+    }
     const disponibilidad_eventual: Record<string, MatrizDisponibilidad> = Object.fromEntries(idsEv.map(id => {
       const disp = ctx.disponibilidadEventualMatriz?.[id] ?? matrizHorario(ctx.disponibilidad![id])
       return [id, DIAS.map(d => disp[d].map(ok => (ok && !fijos.has(`${id}|${d}`) ? 'NO_USADO' : 'NO_DISPONIBLE') as AsignacionEv))]
@@ -152,7 +161,7 @@ export function recalcularSemanaTrasEdicion(r: ResultadoAsignacion, ctx: Context
       demanda, colaboradores: [], presencia_aux: {}, disponibilidad_eventual,
       max_bloques_caja_eventual_dia: ctx.operativa.maxBloquesCajaEventualDia,
       eventuales_caja_hora_limite: ctx.operativa.eventualesCajaHoraLimite,
-      ...(ctx.topesEventualSlots ? { max_caja_eventual_slots: ctx.topesEventualSlots } : {}),
+      ...(Object.keys(topesRestantes).length ? { max_caja_eventual_slots: topesRestantes } : {}),
       ...(ctx.reservasEventual ? { reservas_sector_eventual: ctx.reservasEventual } : {}),
     }, p2)
     cajaEventual = idsEv.map(id => {
