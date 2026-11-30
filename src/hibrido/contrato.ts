@@ -18,9 +18,13 @@ export interface ParametrosB {segundos:number;modo:ModoB;semilla:number}
 export interface EntradaB {profile:{branch_id:string;version:number};input:Record<string,unknown>;baseline?:PlanB;referencia_validada_a?:boolean}
 export interface SobreSolicitud {version:typeof VERSION_CONTRATO;id:string;hashEntrada:string;entrada:EntradaB;parametros:ParametrosB}
 export interface PlanB {jornadas:Record<string,Jornada[]|unknown[]>;AUX:Record<string,number[][]>;EVENTUAL:Record<string,number[][]>}
+export interface FaseB {objetivo:string;estado:string;valor?:number|null;cota?:number|null;brecha?:number|null;segundos?:number|null;ramas?:number|null;descartes?:number|null}
+export interface EstadisticasModeloB {espacio_log10:number;espacio_turnos_log10:number;espacio_apoyo_log10:number;variables:number;restricciones:number}
 export interface RespuestaB {
  version:string;idSolicitud:string|null;hashEntrada:string|null;estado:EstadoB;plan:PlanB|null
- fases:{objetivo:string;estado:string}[];lexCompleto:boolean;segundos:number;incidencias:unknown[];conflictos:unknown[];publicable:false;motor:string
+ fases:FaseB[];lexCompleto:boolean;
+ /** Auditoría: tamaño del problema (log10 de combinaciones posibles), variables y restricciones del modelo. */
+ estadisticas?:EstadisticasModeloB|null;segundos:number;incidencias:unknown[];conflictos:unknown[];publicable:false;motor:string
 }
 
 /** JSON canónico idéntico a `json.dumps(x, sort_keys=True, separators=(",",":"), ensure_ascii=False)`. */

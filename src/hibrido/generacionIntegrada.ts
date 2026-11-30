@@ -13,6 +13,18 @@ export interface RegistroHibrido {
  /** Snapshot acotado a la semana, sin JWT ni usuario Auth. Revalida ediciones y reexportación. */
  entrada:InputAlgoritmo; uiPorMotor:Record<string,string>
  minimosCajeros?:EntradaMultiArranque['contexto']['minimosCajeros']
+ /** Auditoría del motor B en esta generación (null si B no respondió). */
+ busquedaB?:BusquedaB|null
+}
+/** Resumen de la búsqueda de CP-SAT: tamaño del problema y, en total, ramas exploradas, descartes y brecha final. */
+export interface BusquedaB {espacioLog10:number;variables:number;restricciones:number;segundos:number;ramas:number;descartes:number
+ fases:{objetivo:string;estado:string;segundos:number|null;ramas:number|null;descartes:number|null;valor:number|null;cota:number|null}[]}
+export function resumirBusquedaB(est:import('./contrato').EstadisticasModeloB|null|undefined,fases:import('./contrato').FaseB[]):BusquedaB|null{
+ if(!est)return null
+ const n=(x:number|null|undefined)=>typeof x==='number'&&Number.isFinite(x)?x:0
+ return {espacioLog10:est.espacio_log10,variables:est.variables,restricciones:est.restricciones,
+  segundos:Math.round(fases.reduce((t,f)=>t+n(f.segundos),0)*10)/10,ramas:fases.reduce((t,f)=>t+n(f.ramas),0),descartes:fases.reduce((t,f)=>t+n(f.descartes),0),
+  fases:fases.map(f=>({objetivo:f.objetivo,estado:f.estado,segundos:f.segundos??null,ramas:f.ramas??null,descartes:f.descartes??null,valor:f.valor??null,cota:f.cota??null}))}
 }
 export interface EntradaIntegrada {entrada:EntradaMultiArranque;servicio:string;token:string}
 export async function generarSemanaIntegrada(e:EntradaIntegrada,onProgreso?:(p:EventoProgreso)=>void,signal?:AbortSignal):Promise<ResultadoAsignacion> {
@@ -38,7 +50,7 @@ export async function generarSemanaIntegrada(e:EntradaIntegrada,onProgreso?:(p:E
  if(typeof salida.coberturaPomPct==='number')resultado.porcentajeCobertura=salida.coberturaPomPct
  const ids=asignarIdentidadesV2([...cajeros,...auxiliares,...eventuales])
  resultado.hibrido={version:1,algoritmo:'ah2-hibrido-091-v1',origen:salida.origen,estadoB:salida.estadoB,hashEntrada:salida.hashEntrada,
-  entrada:input,minimosCajeros:structuredClone(e.entrada.contexto.minimosCajeros??[]),uiPorMotor:Object.fromEntries([...ids.uiPorV2].map(([k,p])=>[k,p.id]))}
+  entrada:input,minimosCajeros:structuredClone(e.entrada.contexto.minimosCajeros??[]),busquedaB:resumirBusquedaB(salida.estadisticasB,salida.fasesB),uiPorMotor:Object.fromEntries([...ids.uiPorV2].map(([k,p])=>[k,p.id]))}
  resultado.alertas.push(salida.origen==='B'?'Motor híbrido: se eligió una propuesta mejor validada.':salida.motivoSeleccion?.startsWith('Continuidad')?`Motor híbrido: ${salida.motivoSeleccion}`:`Motor híbrido: se conserva A como respaldo validado (${salida.estadoB}).`)
  return resultado
 }
