@@ -13,6 +13,8 @@
 
 **30/11 12:42 UTC:** publicado «Pasar a producción» del modo prueba (PR #102, Netlify `main@f153c13`): una prueba que cumple las reglas se guarda tal cual como versión nueva, sin regenerar.
 
+**30/11 14:53 UTC:** publicado en «Auditoría» el aporte de cajeros / supervisores / eventuales a la cobertura (PR #103, Netlify `main@02e52ef`), en orden de cascada y sin cajas de más; solo con `?auditoria`.
+
 ### Pendiente
 - Reglas por persona de la 091 (horas adicionales, Silva/Berón mañana, franco jueves Soruco) vencen el 06/12: el propietario decide si extenderlas.
 - Opcional: mostrar la auditoría también en Horarios (semanas guardadas) con `?auditoria`.
