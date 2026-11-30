@@ -10,8 +10,8 @@
 - Pruebas: Vitest 709, Playwright 25, build OK, pytest 190 (incluye test_ah2074).
 
 ### Pendiente
-- Investigar: el tope de caja de eventuales cargado (9 h, `topes_caja_eventual_contrato`) no llegó al motor (`max_caja_eventual_slots` = 24 franjas); el validador sí lo marca.
-- Cuenta de servicio para publicar Cloud Run sin el propietario.
+- ~~Cuenta de servicio~~ HECHO 30/11: publicación del motor desde GitHub Actions (`aliada-optimizer` → workflow «Publicar motor en Cloud Run», solo a mano, identidad federada sin claves, cuenta `gh-deploy-optimizer`). Prueba OK: `aliada-optimizer-00013-zkm` (`optimizer:e5741fc`). Publicar = lanzar ese workflow con el OK del propietario.
+- Tope de 9 h de eventuales: corregido y publicado (PR #100, Netlify `main@4303f84`); la causa era el recálculo tras edición manual.
 - Hallazgo: con tus reglas, 15 min de CP-SAT solo-cobertura llega a 98 % vs 97 % en 2 min con todos los criterios: hay margen de mejora del motor (a estudiar).
 ---
 
