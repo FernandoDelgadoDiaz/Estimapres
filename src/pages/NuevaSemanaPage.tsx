@@ -87,6 +87,9 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
   // cuando el supervisor la corrige en la tabla y ya no hay incumplimientos.
   const guardarPendiente = useRef<((r: ResultadoAsignacion) => string) | null>(null)
   const [hayPendiente, setHayPendiente] = useState(false)
+  // Modo prueba: guarda la prueba generada (con sus ediciones) como versión nueva, sin volver a generar.
+  const guardarPrueba = useRef<((r: ResultadoAsignacion) => string) | null>(null)
+  const pruebaEditada = useRef(false)
   const [semanaDesc, setSemanaDesc] = useState('')
   // POM-01 (#8): semana tomada del PDF (encabezado/nombre); manual solo si no se detectó.
   const [lunesSemana, setLunesSemana] = useState('')
@@ -362,14 +365,10 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
     }
 
     guardarPendiente.current = null
+    guardarPrueba.current = null
     setHayPendiente(false)
     void generarHorarios(necesidad, cajerosActivos, disponibilidad.auxiliares, disponibilidad.eventuales, fechas, excepcionesTotales, opciones, ctx, res => {
       setCtxValidacion(ctx)
-      if (modoPrueba) {
-        setSemanaGuardadaId(null)
-        setPaso('resultado')
-        return
-      }
       // Guardar solamente una generación operativa elegida por el supervisor.
       const guardar = (res: ResultadoAsignacion, editado = false) => agregarSemana({
         fechaLunes,
@@ -395,6 +394,14 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
         disponibilidadSemana: Object.fromEntries(
           [...disponibilidad.auxiliares, ...disponibilidad.eventuales].map(p => [p.id, [...p.horarioSemanal]])),
       }, editado).id
+      // Modo prueba: no se guarda; queda disponible «Pasar a producción» para guardar ESTA prueba tal cual (sin regenerar).
+      if (modoPrueba) {
+        pruebaEditada.current = false
+        guardarPrueba.current = r => guardar(r, pruebaEditada.current)
+        setSemanaGuardadaId(null)
+        setPaso('resultado')
+        return
+      }
       // Se guarda si cumple las reglas; la falta de la semana anterior (solo una limitación de datos) no lo impide.
       if (hibridoDisponible && validarResultadoSemana(res, cajerosActivos, disponibilidad.auxiliares, disponibilidad.eventuales, ctx).violaciones.length > 0) {
         // Mostrar resultado y motivos; queda pendiente hasta que el supervisor lo corrija y lo guarde.
@@ -433,6 +440,7 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
       ...(apoyo ? { disponibilidadEventualMatriz: apoyo.disponibilidadEventual, topesEventualSlots: apoyo.topesEventualSlots, reservasEventual: apoyo.reservasEventual } : {}),
     } : undefined)
     if (semanaGuardadaId) actualizarSemana(semanaGuardadaId, { editadoManualmente: true })
+    else pruebaEditada.current = true
   }
 
   // Mantener el historial sincronizado con las ediciones (la rotación debe
@@ -1177,6 +1185,30 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
               {modoPrueba ? 'PRUEBA NO GUARDADA' : 'BORRADOR NO GUARDADO'}: este horario no se guardó en Horarios.
             </p>
           )}
+          {/* Pasar una prueba a producción tal cual, sin regenerar (otra generación puede no salir igual). */}
+          {!semanaGuardadaId && !hayPendiente && modoPrueba && resultado && guardarPrueba.current && validacion && (() => {
+            const cumple = validacion.violaciones.length === 0
+            return (
+              <section data-testid="prueba-a-produccion" style={{ borderRadius: '16px', padding: '14px 20px', fontSize: '14px',
+                background: 'var(--surface)', border: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                <p style={{ margin: 0, flex: '1 1 380px' }}>
+                  {cumple ? '¿Te sirve esta prueba? Podés guardarla tal cual como el horario de la semana (versión nueva).'
+                    : 'Esta prueba no cumple todas las reglas: corregila en «Horario por persona» para poder guardarla.'}
+                </p>
+                <button type="button" data-testid="guardar-prueba" disabled={!cumple}
+                  onClick={() => {
+                    if (!resultado || !guardarPrueba.current) return
+                    if (!window.confirm('Se guarda esta prueba, tal cual se ve, como versión nueva de la semana y pasa a ser la vigente. ¿Continuar?')) return
+                    setSemanaGuardadaId(guardarPrueba.current(resultado))
+                    guardarPrueba.current = null
+                  }}
+                  style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', fontWeight: 700, fontSize: '14px',
+                    background: cumple ? 'var(--accent-strong)' : '#e5e7eb', color: cumple ? '#fff' : '#6b7280', cursor: cumple ? 'pointer' : 'not-allowed' }}>
+                  Pasar a producción
+                </button>
+              </section>
+            )
+          })()}
           {/* AH2-047: si no se guardó por incumplir reglas, decirlo claro y permitir guardarlo al corregirlo. */}
           {!semanaGuardadaId && hayPendiente && validacion && (() => {
             const corregido = validacion.violaciones.length === 0
