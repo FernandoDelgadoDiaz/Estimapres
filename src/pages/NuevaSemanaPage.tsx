@@ -1231,7 +1231,10 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
           {resumenResultado && (
             <Tarjeta etiqueta="Resumen de la semana"><ResumenCobertura resumen={resumenResultado} /></Tarjeta>
           )}
-          {resultado?.hibrido?.busquedaB && <DetalleBusqueda b={resultado.hibrido.busquedaB} origen={resultado.hibrido.origen} />}
+          {/* Solo para el propietario: oculto salvo abriendo la página con ?auditoria (no aparece para supervisores). */}
+          {resultado?.hibrido?.busquedaB && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('auditoria') && (
+            <DetalleBusqueda b={resultado.hibrido.busquedaB} origen={resultado.hibrido.origen} />
+          )}
 
           {validacion && !(hayPendiente && !semanaGuardadaId) && (() => {
             const e = estadoSupervisor(validacion)
