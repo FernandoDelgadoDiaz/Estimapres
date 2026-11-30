@@ -15,6 +15,7 @@ import { useAsignacion } from '../hooks/useAsignacion'
 import { useReglas } from '../hooks/useReglas'
 import { apoyoDeHibrido } from '../contingencias/semana'
 import { DetalleBusqueda } from '../components/resultado/DetalleBusqueda'
+import { aportesCobertura } from '../utils/aportesCobertura'
 import { useHistorial } from '../hooks/useHistorial'
 import { useCorrecciones } from '../hooks/useCorrecciones'
 import DisponibilidadSemana from '../components/semana/DisponibilidadSemana'
@@ -1264,8 +1265,9 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
             <Tarjeta etiqueta="Resumen de la semana"><ResumenCobertura resumen={resumenResultado} /></Tarjeta>
           )}
           {/* Solo para el propietario: oculto salvo abriendo la página con ?auditoria (no aparece para supervisores). */}
-          {resultado?.hibrido?.busquedaB && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('auditoria') && (
-            <DetalleBusqueda b={resultado.hibrido.busquedaB} origen={resultado.hibrido.origen} />
+          {resultado && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('auditoria') && (
+            <DetalleBusqueda b={resultado.hibrido?.busquedaB} origen={resultado.hibrido?.origen}
+              aportes={aportesCobertura(resultado, necesidad.map(f => [...f.necesidad]))} />
           )}
 
           {validacion && !(hayPendiente && !semanaGuardadaId) && (() => {
