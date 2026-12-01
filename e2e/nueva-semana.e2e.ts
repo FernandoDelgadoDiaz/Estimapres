@@ -417,3 +417,43 @@ test('Auditoría (solo con ?auditoria): aporte de cajeros, supervisores y eventu
   await det.locator('summary').click()
   await expect(page.getByTestId('aportes-cobertura')).toContainText(/Cobertura [\d,]+ % = cajeros [\d,]+ % .* \+ supervisores [\d,]+ % .* \+ eventuales [\d,]+ %/)
 })
+
+test('AH2-075: semana con cierre anticipado y local cerrado', async ({ page }) => {
+  const regla = (id: string, fecha: string, modoDia: string, extra: Record<string, unknown> = {}) => ({
+    id, ambito: 'local', tipo: 'dia_especial', activa: true, descripcion: `${fecha} ${modoDia}`, vigenciaDesde: fecha, vigenciaHasta: fecha,
+    modoDia, sinFrancos: modoDia !== 'cerrado', creadaEl: '2026-11-01T00:00:00Z', ...extra })
+  await preparar(page, false, { reglas: [
+    regla('d1', '2026-11-18', 'sin_francos'),
+    regla('d2', '2026-11-19', 'cierre_anticipado', { horaDesde: '18:00', horaHasta: '19:00' }),
+    regla('d3', '2026-11-20', 'cerrado'),
+  ] })
+  const aviso = page.getByTestId('dias-especiales-semana')
+  await expect(aviso).toContainText('Semana con días especiales')
+  await expect(aviso).toContainText('19/11: cierre al público 18:00, salida del personal 19:00, sin francos')
+  await expect(aviso).toContainText('20/11: local cerrado')
+  // Los supervisores de prueba siguen cargados en su horario habitual: se avisa, no se bloquea.
+  await expect(page.getByTestId('avisos-dias-especiales')).toContainText('el local está cerrado')
+  await page.getByRole('button', { name: /Generar horarios automáticamente/ }).click()
+  await expect(page.getByRole('heading', { name: 'Horarios generados' })).toBeVisible()
+  await expect(page.getByText('CERRADO').first()).toBeVisible()
+  const semana = await page.evaluate(() => {
+    const hs = JSON.parse(localStorage.getItem('aliada_historial_semanas::900') ?? '[]')
+    return hs[hs.length - 1]
+  })
+  const cajeros = semana.horarios.filter((h: { rolGeneral: string }) => h.rolGeneral === 'cajero')
+  expect(cajeros.length).toBeGreaterThan(0)
+  for (const h of cajeros) {
+    const dia = (d: number) => h.jornadas.find((j: { dia: number }) => j.dia === d)
+    expect(dia(4).turnos).toEqual([])
+    const jueves = dia(3).turnos as Array<{ fin: string }>
+    if (jueves.length) {
+      const fin = jueves[jueves.length - 1].fin
+      expect(fin <= '19:00').toBe(true)
+      expect(fin).not.toBe('18:00')
+    }
+    // Francos solo en lunes, martes, sábado o domingo (el miércoles y el jueves no hay francos).
+    expect(h.jornadas.filter((j: { dia: number; turnos: unknown[] }) => !j.turnos.length && j.dia !== 4 && [2, 3].includes(j.dia))).toEqual([])
+  }
+  // La demanda guardada ya tiene el cierre: viernes en 0 y el jueves después de las 18:30 en 0.
+  expect(semana.necesidadFranjas.every((f: number[]) => f[4] === 0)).toBe(true)
+})

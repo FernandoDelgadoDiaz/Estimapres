@@ -81,6 +81,14 @@ export interface InputAlgoritmo extends PoliticaRecursos, EntradaCondiciones {
   eventuales_caja_hora_limite?: string;
   /** AH2-053: salida máxima de cajeros FULL/PART («HH:MM», por defecto 22:30). */
   cajeros_fin_hora_limite?: string;
+  /**
+   * AH2-075: días (0..6) con el local CERRADO. Nadie trabaja. Para quien tiene franco fijo ese día, es su franco; el
+   * resto tiene su franco otro día y el feriado se paga como una jornada: FULL una jornada de 8 h menos (40 h),
+   * PART su objetivo menos una jornada promedio (objetivo ÷ 6).
+   */
+  dias_cerrados?: number[];
+  /** AH2-075: cierre anticipado: supervisión exigida solo hasta la salida del personal («HH:MM»). */
+  cierres_anticipados?: Array<{ dia: number; salida: string }>;
   demanda: MatrizDemanda;
   /** Inicio mínimo del lunes (slots desde 08:00) por ID INTERNO del motor, derivado del domingo confirmado. */
   inicio_minimo_lunes_por_colaborador?: Record<string, number>;

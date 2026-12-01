@@ -235,3 +235,24 @@ export function avisosCumplimiento(c?: CumplimientoHoras[]): string[] {
 export function esAvisoDeHoras(a: string): boolean {
   return /^Horas (PART|FULL) \(/.test(a) || a.startsWith('Prioridad de horas PART:')
 }
+
+/**
+ * AH2-075 · Feriados pagados de la semana para un cajero: días cerrados que NO son su franco fijo (a quien el franco
+ * fijo le cae en el día cerrado, ese día es su franco y no pierde jornada).
+ */
+export function feriadosPagados(diasCerrados: readonly number[] | undefined, francoFijo: number | undefined): number {
+  return (diasCerrados ?? []).filter(d => d !== francoFijo).length
+}
+
+/** AH2-075 · Contrato PART con feriados pagados: una jornada promedio (objetivo ÷ 6, en medias horas) menos por feriado. */
+export function contratoConFeriados(c: ContratoSlots, feriados: number): ContratoSlots {
+  if (!feriados || c.objetivoSlots === null) return c
+  const menos = feriados * Math.floor(c.objetivoSlots / 6 + 0.5)
+  return {
+    ...c,
+    objetivoSlots: Math.max(0, c.objetivoSlots - menos),
+    maximoSlots: Math.max(0, c.maximoSlots - menos),
+    ...(c.minimoSlots !== undefined ? { minimoSlots: Math.max(0, c.minimoSlots - menos) } : {}),
+    ...(c.adicional ? { adicional: { ...c.adicional, maximoSlots: Math.max(0, c.adicional.maximoSlots - menos) } } : {}),
+  }
+}

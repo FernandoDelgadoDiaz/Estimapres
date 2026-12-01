@@ -177,6 +177,10 @@ export interface OpcionesGeneracion extends PoliticaRecursos, EntradaCondiciones
   eventualesCajaHoraLimite?: string
   /** AH2-053: último horario de salida de cajeros (FULL/PART), «HH:MM». Por defecto 22:30. */
   cajerosFinHoraLimite?: string
+  /** AH2-075: días de la semana (0..6) con el local cerrado. */
+  diasCerrados?: number[]
+  /** AH2-075: días con cierre anticipado y la salida del personal. */
+  cierresAnticipados?: Array<{ dia: number; salida: string }>
   preferenciasPorNombre?: Record<string, Partial<SesgoTurno>>;
   demandaMinima?: Array<{ dia: number; slotDesde: number; slotHasta: number; cantidad: number }>;
   maxFrancosDia?: number;
@@ -313,6 +317,8 @@ export function convertirInputAV2(
       .map(n => colaboradores.find(c => c.nombre === n && (c.rol === 'FULL' || c.rol === 'PART'))?.id).filter((x): x is string => !!x))] } : {}),
     eventuales_caja_hora_limite: opciones?.eventualesCajaHoraLimite,
     cajeros_fin_hora_limite: finCajeros,
+    ...(opciones?.diasCerrados?.length ? { dias_cerrados: [...new Set(opciones.diasCerrados)].sort((a, b) => a - b) } : {}),
+    ...(opciones?.cierresAnticipados?.length ? { cierres_anticipados: opciones.cierresAnticipados.map(c => ({ dia: c.dia, salida: c.salida })) } : {}),
     excepciones: [...excepciones, ...excepcionesFinCajeros],
     preferencias_turno,
     max_francos_dia: opciones?.maxFrancosDia,

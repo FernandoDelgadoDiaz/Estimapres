@@ -14,6 +14,7 @@ import { francosFijosPorDia, necesidadPorDia, supervisoresDeFrancoPorDia, topesF
 import { useAsignacion } from '../hooks/useAsignacion'
 import { useReglas } from '../hooks/useReglas'
 import { apoyoDeHibrido } from '../contingencias/semana'
+import { aplicarDemandaDiasEspeciales, avisosApoyoDiasEspeciales, diasEspecialesDeSemana, excepcionesDiasEspeciales, francosForzadosDiasEspeciales, marcarFeriados, topesFrancosDiasEspeciales } from '../utils/diasEspeciales'
 import { DetalleBusqueda } from '../components/resultado/DetalleBusqueda'
 import { aportesCobertura } from '../utils/aportesCobertura'
 import { useHistorial } from '../hooks/useHistorial'
@@ -268,12 +269,29 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
     () => fechasSemana.length ? configOperativaDeReglas(reglas, fechasSemana[0]) : null,
     [reglas, fechasSemana]
   )
+  // AH2-075: días especiales de la semana (local cerrado, cierre anticipado, sin francos).
+  const especialesSemana = useMemo(() => fechasSemana.length ? diasEspecialesDeSemana(reglas, fechasSemana[0]) : null, [reglas, fechasSemana])
   const disponibilidad = useMemo(
     () => !cargandoDotacion && !errorDotacion && fechasSemana.length && operativaSemana
-      ? prepararDisponibilidadSemana(auxiliaresActivos, eventualesActivos, excepcionesDisponibilidad, fechasSemana[0], { aperturaSoloAux: operativaSemana.aperturaSoloAux })
+      ? prepararDisponibilidadSemana(auxiliaresActivos, eventualesActivos, excepcionesDisponibilidad, fechasSemana[0], {
+        aperturaSoloAux: operativaSemana.aperturaSoloAux,
+        local: especialesSemana ? { cerrados: especialesSemana.cerrados, cierresAnticipados: especialesSemana.anticipados.map(a => ({ dia: a.dia, salida: a.salidaPersonal })) } : undefined,
+      })
       : null,
-    [auxiliaresActivos, eventualesActivos, excepcionesDisponibilidad, fechasSemana, cargandoDotacion, errorDotacion, operativaSemana]
+    [auxiliaresActivos, eventualesActivos, excepcionesDisponibilidad, fechasSemana, cargandoDotacion, errorDotacion, operativaSemana, especialesSemana]
   )
+  const avisosDiasEspeciales = useMemo(() => {
+    if (!disponibilidad || !especialesSemana) return []
+    const cajeros = colaboradoresActivos.filter(c => c.tipo === 'FULL' || c.tipo === 'PART')
+    const base = normalizarExcepciones([...excepciones, ...reglasAExcepciones(reglas, fechasSemana[0], Object.fromEntries(cajeros.map(c => [c.nombre, c.tipo])))])
+    return [
+      ...francosForzadosDiasEspeciales(especialesSemana, cajeros, base).map(f => f.motivo),
+      ...avisosApoyoDiasEspeciales(especialesSemana, [
+        ...disponibilidad.auxiliares.map(a => ({ nombre: a.nombre, horarioSemanal: a.horarioSemanal, tipo: 'supervisor' as const })),
+        ...disponibilidad.eventuales.map(e => ({ nombre: e.nombre, horarioSemanal: e.horarioSemanal, tipo: 'eventual' as const })),
+      ]),
+    ]
+  }, [disponibilidad, especialesSemana, colaboradoresActivos, excepciones, reglas, fechasSemana])
   const excepcionesDeLaSemana = excepcionesDisponibilidad.filter(x => fechasSemana.includes(x.fecha))
   const generacionDeshabilitada = loadingAsignacion || !disponibilidad || disponibilidad.errores.length > 0
 
@@ -312,9 +330,14 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
     const fechas = fechasSemana
     const fechaLunes = fechas[0]
     const cajerosActivos = colaboradoresActivos.filter(c => c.tipo === 'FULL' || c.tipo === 'PART')
+    // AH2-075: con días especiales, la demanda de esos días cambia (cerrado = 0; cierre anticipado = la fila y después 0).
+    const esp = especialesSemana
+    const necesidadSemana = aplicarDemandaDiasEspeciales(necesidad, esp)
 
     // Capacidad 1: reglas configuradas → excepciones + demanda mínima + tope de francos
-    const excepcionesTotales = [...excepciones, ...reglasAExcepciones(reglas, fechaLunes, Object.fromEntries(cajerosActivos.map(c => [c.nombre, c.tipo])))]
+    const excepcionesBase = [...excepciones, ...reglasAExcepciones(reglas, fechaLunes, Object.fromEntries(cajerosActivos.map(c => [c.nombre, c.tipo])))]
+    const excepcionesTotales = [...excepcionesBase, ...excepcionesDiasEspeciales(esp, cajerosActivos.map(c => c.nombre)),
+      ...francosForzadosDiasEspeciales(esp, cajerosActivos, normalizarExcepciones(excepcionesBase))]
     const operativa = operativaSemana ?? configOperativaDeReglas(reglas, fechaLunes)
     // AH2-066: francos parejos en la semana contando a los supervisores (tope por día: configurado o según dotación).
     const topesFrancos = topesFrancosPorDia({
@@ -324,6 +347,13 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
       francosFijosCajeros: francosFijosPorDia(normalizarExcepciones(excepcionesTotales), cajerosActivos.map(c => c.nombre)),
       maximoConfigurado: capFrancosDeReglas(reglas, fechaLunes),
     })
+    // AH2-075: en una semana con días especiales, los francos van a los días preferidos, parejos (reemplaza el máximo).
+    if (esp) topesFrancos.cajerosPorDia = topesFrancosDiasEspeciales({
+      esp, cajeros: cajerosActivos.length,
+      francosFijosCajeros: francosFijosPorDia(normalizarExcepciones(excepcionesTotales), cajerosActivos.map(c => c.nombre)),
+      supervisoresDeFranco: supervisoresDeFrancoPorDia(disponibilidad.auxiliares),
+    })
+    const cierresAnticipados = esp?.anticipados.map(a => ({ dia: a.dia, salida: a.salidaPersonal }))
     const opciones = {
       preferenciasPorNombre: sesgosGeneracion, // No aprender de simulaciones si se importó el domingo operativo
       demandaMinima: demandaMinimaDeReglas(reglas, fechaLunes),
@@ -335,6 +365,9 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
       horasAdicionales: horasAdicionalesDeReglas(reglas, fechaLunes),
       // AH2-053: los cajeros terminan como máximo a las 22:30 (salvo configuración particular del local).
       cajerosFinHoraLimite: FIN_CAJEROS_POR_DEFECTO,
+      // AH2-075: días especiales de la semana.
+      ...(esp?.cerrados.length ? { diasCerrados: esp.cerrados } : {}),
+      ...(cierresAnticipados?.length ? { cierresAnticipados } : {}),
       // Criterios de cobertura activos (2+ semanas): la propuesta prioriza esas franjas
       pesosFranja: pesosFranjaDeCriterios(criteriosCobertura),
       // Reglas operativas de la sucursal (con defaults del negocio)
@@ -349,10 +382,12 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
     const previa = previas[previas.length - 1]
     const ctx = {
       fechas,
-      necesidad,
+      necesidad: necesidadSemana,
       excepciones: excepcionesTotales,
       maxFrancosDia: opciones.maxFrancosDia,
       maxFrancosPorDia: opciones.maxFrancosPorDia,
+      diasCerrados: esp?.cerrados,
+      cierresAnticipados,
       supervisoresDeFranco: supervisoresDeFrancoPorDia(disponibilidad.auxiliares),
       horasAdicionales: opciones.horasAdicionales,
       minimosCajeros: opciones.demandaMinima,
@@ -368,8 +403,14 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
     guardarPendiente.current = null
     guardarPrueba.current = null
     setHayPendiente(false)
-    void generarHorarios(necesidad, cajerosActivos, disponibilidad.auxiliares, disponibilidad.eventuales, fechas, excepcionesTotales, opciones, ctx, res => {
+    void generarHorarios(necesidadSemana, cajerosActivos, disponibilidad.auxiliares, disponibilidad.eventuales, fechas, excepcionesTotales, opciones, ctx, res => {
       setCtxValidacion(ctx)
+      // AH2-075: los días cerrados se muestran «CERRADO» (salvo a quien le cae su franco fijo ese día).
+      const fijos = normalizarExcepciones(excepcionesTotales).filter(x => x.tipo === 'franco_dia' && !x.dias)
+      marcarFeriados(res.horarios, esp, Object.fromEntries(cajerosActivos.map(c => {
+        const x = fijos.find(e => e.colaboradorId ? e.colaboradorId === c.id : e.colaboradorNombre === c.nombre)
+        return [c.id, x ? Number(x.valor) : undefined]
+      })))
       // Guardar solamente una generación operativa elegida por el supervisor.
       const guardar = (res: ResultadoAsignacion, editado = false) => agregarSemana({
         fechaLunes,
@@ -384,7 +425,7 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
         faltantesFranjas: res.faltantesFranjas,
         porcentajeCobertura: res.porcentajeCobertura,
         // Necesidad del PDF: para el panel de cobertura en vivo del editor
-        necesidadFranjas: necesidad.map(f => [...f.necesidad]),
+        necesidadFranjas: necesidadSemana.map(f => [...f.necesidad]),
         configOperativa: operativa,
         perfilHorasId: PERFIL_HORAS_VIGENTE.id,
         cumplimientoHoras: res.cumplimientoHoras,
@@ -744,6 +785,20 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
 
           {cargandoDotacion && <p role="status">Cargando dotación…</p>}
           {errorDotacion && <p role="alert">No se pudo cargar la dotación. Recargá la página antes de generar.</p>}
+          {especialesSemana && (
+            <section data-testid="dias-especiales-semana" aria-label="Días especiales de la semana" style={{ background: 'var(--warning-bg)', border: '1px solid #fcd34d', borderRadius: '16px', padding: '14px 20px', color: '#78350f', fontSize: '14px' }}>
+              <strong>Semana con días especiales</strong>
+              <ul style={{ margin: '6px 0 0', paddingLeft: '18px' }}>
+                {especialesSemana.detalle.map(d => <li key={d.fecha}>{d.fecha.slice(8, 10)}/{d.fecha.slice(5, 7)}: {d.modo === 'cerrado' ? 'local cerrado (feriado pagado; quien no tiene franco fijo ese día tiene su franco otro día y trabaja una jornada menos)' : d.modo === 'cierre_anticipado' ? `cierre al público ${d.cierrePublico}, salida del personal ${d.salidaPersonal}${d.sinFrancos ? ', sin francos' : ''}` : 'sin francos'}</li>)}
+              </ul>
+              {avisosDiasEspeciales.length > 0 && (
+                <div data-testid="avisos-dias-especiales" style={{ marginTop: '8px' }}>
+                  <strong>Para tener en cuenta (no bloquean la generación):</strong>
+                  <ul style={{ margin: '4px 0 0', paddingLeft: '18px' }}>{avisosDiasEspeciales.map((x, k) => <li key={k}>{x}</li>)}</ul>
+                </div>
+              )}
+            </section>
+          )}
           {disponibilidad && (
             <DisponibilidadSemana
               key={fechasSemana[0]}

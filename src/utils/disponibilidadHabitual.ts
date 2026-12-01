@@ -14,7 +14,7 @@
 import type { Auxiliar, Eventual } from '../types'
 import { fechasDeSemana } from './pomContrato'
 import { construirMatrizAux } from '../algoritmo/adapter'
-import { validarCobertura0922, validarPresenciaAux0809 } from '../algoritmo/reglas'
+import { validarCobertura0922, validarPresenciaAux0809, type HorarioEspecialLocal } from '../algoritmo/reglas'
 
 export interface ExcepcionDisponibilidad {
   colaboradorId: string
@@ -116,19 +116,19 @@ const slotAHora = (s: number) => `${String(8 + Math.floor(s / 2)).padStart(2, '0
  * cada media hora 09:00–22:00). Los huecos se informan y dejan la semana en BORRADOR; el
  * motor asigna igual el resto de la semana (#38).
  */
-export function diagnosticarSupervision(auxiliares: Auxiliar[], opciones: { aperturaSoloAux?: boolean } = {}): HuecoSupervision[] {
+export function diagnosticarSupervision(auxiliares: Auxiliar[], opciones: { aperturaSoloAux?: boolean; local?: HorarioEspecialLocal } = {}): HuecoSupervision[] {
   const presencia = Object.fromEntries(auxiliares.filter(a => a.activo).map(a => [a.id, construirMatrizAux(a.horarioSemanal.map(h => horarioValido(h ?? '') ? h : ''))]))
   const huecos: HuecoSupervision[] = []
   // #38: H-A1 (AUX en la apertura) solo existe con «apertura solo AUX» activa.
   // Desactivada, la apertura la abre un FULL/PART y no se exige AUX 08:00–09:00.
   const aperturaSoloAux = opciones.aperturaSoloAux ?? true
-  for (const v of aperturaSoloAux ? validarPresenciaAux0809(presencia) : []) {
+  for (const v of aperturaSoloAux ? validarPresenciaAux0809(presencia, opciones.local) : []) {
     const d = v.dia ?? 0
     huecos.push({ dia: d, tipo: 'APERTURA', desde: '08:00', hasta: '09:00', detalle: `${DIAS[d]}: ningún supervisor (AUX) presente en la apertura 08:00–09:00.` })
   }
   // Agrupar los slots sin supervisor en rangos contiguos por día
   const sinAux = new Map<number, number[]>()
-  for (const v of validarCobertura0922(presencia)) {
+  for (const v of validarCobertura0922(presencia, opciones.local)) {
     const slot = Number(/slot (\d+)/.exec(v.detalle)?.[1])
     sinAux.set(v.dia ?? 0, [...(sinAux.get(v.dia ?? 0) ?? []), slot])
   }
@@ -151,7 +151,7 @@ export function diagnosticarSupervision(auxiliares: Auxiliar[], opciones: { aper
 /** Conveniencia: resuelve AUX y eventuales de la semana y diagnostica la supervisión. */
 export function prepararDisponibilidadSemana(
   auxiliares: Auxiliar[], eventuales: Eventual[], excepciones: ExcepcionDisponibilidad[], lunes: string,
-  opciones: { aperturaSoloAux?: boolean } = {},
+  opciones: { aperturaSoloAux?: boolean; local?: HorarioEspecialLocal } = {},
 ) {
   const auxIds = new Set(auxiliares.map(a => a.id))
   const evIds = new Set(eventuales.map(e => e.id))

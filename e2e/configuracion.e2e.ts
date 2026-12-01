@@ -102,3 +102,30 @@ test('Configuración: campos simples que se guardan y se aplican, sin textos té
   expect(reglas.filter(r => r.tipo === 'apertura_solo_aux')).toEqual([expect.objectContaining({ activa: false })])
   expect(reglas.filter(r => r.tipo === 'max_francos_dia')).toEqual([expect.objectContaining({ cantidad: 3, activa: true })])
 })
+
+test('AH2-075: días especiales se cargan en Configuración y Nueva semana los muestra', async ({ page }) => {
+  await page.goto('/reglas')
+  await expect(page.getByRole('heading', { name: 'Días especiales' })).toBeVisible()
+  const agregarDia = page.getByRole('button', { name: 'Agregar' }).nth(2)
+  // Validación: sin fecha no se agrega.
+  await agregarDia.click()
+  await expect(page.getByRole('alert')).toHaveText(/Elegí la fecha/)
+  await page.getByLabel('Fecha del día especial').fill('2026-12-24')
+  await page.getByLabel('Tipo de día especial').selectOption('cierre_anticipado')
+  await page.getByLabel('Cierre al público').selectOption('18:00')
+  await page.getByLabel('Salida del personal').selectOption('19:00')
+  await agregarDia.click()
+  await expect(page.getByText('24/12/2026: cierre al público 18:00, salida del personal 19:00, sin francos')).toBeVisible()
+  await page.getByLabel('Fecha del día especial').fill('2026-12-25')
+  await page.getByLabel('Tipo de día especial').selectOption('cerrado')
+  await agregarDia.click()
+  await expect(page.getByText('25/12/2026: local cerrado')).toBeVisible()
+  // Se guarda como regla de la sucursal (misma tabla de reglas, sin migración).
+  const dias = await page.evaluate(() => (JSON.parse(localStorage.getItem('aliada_reglas_configurables::900') ?? '[]') as Array<{ tipo: string; modoDia?: string; vigenciaDesde?: string; horaDesde?: string; horaHasta?: string; sinFrancos?: boolean }>).filter(r => r.tipo === 'dia_especial'))
+  expect(dias).toEqual([
+    expect.objectContaining({ modoDia: 'cierre_anticipado', vigenciaDesde: '2026-12-24', horaDesde: '18:00', horaHasta: '19:00', sinFrancos: true }),
+    expect.objectContaining({ modoDia: 'cerrado', vigenciaDesde: '2026-12-25' }),
+  ])
+  await page.reload()
+  await expect(page.getByText('25/12/2026: local cerrado')).toBeVisible()
+})
