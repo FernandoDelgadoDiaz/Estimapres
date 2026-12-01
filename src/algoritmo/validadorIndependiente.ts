@@ -17,6 +17,7 @@ import type { ExcepcionSemanal, Franja, HorarioColaborador, AsignacionCajaColabo
 import { PERFIL_HORAS_VIGENTE, PERFIL_HORAS_HISTORICO_31, perfilHorasDeSemana, type PerfilHorasContrato } from './contratos'
 
 import { esMaxBloquesCajaEventual, slotLimiteCajaEventual } from './reglasCajaEventual'
+import { finSupervision } from './reglas'
 
 // ======================= PERFIL =======================
 
@@ -38,6 +39,8 @@ export interface ReglasContrato {
   composicionHorasDia?: number[]
   /** Cantidad exacta de jornadas cortadas en la semana. */
   jornadasCortadasExactas?: number
+  /** AH2-075: con feriados pagados, el feriado pudo descontar una cortada de 8 h: se aceptan desde este mínimo. */
+  jornadasCortadasMinimas?: number
 }
 
 export interface PerfilNormativo {
@@ -107,6 +110,10 @@ export interface EntradaValidacion {
   excepciones?: ExcepcionSemanal[]
   /** AH2-071: horas adicionales PART por nombre (sigue siendo PART: hasta 8 h por día y cortada con corte ≥ 4 h). */
   horasAdicionales?: Record<string, { modo: 'exacto' | 'hasta'; horas: number; fichaHoras?: number }>
+  /** AH2-075: días (0..6) con el local cerrado (feriado pagado salvo para quien tiene franco fijo ese día). */
+  diasCerrados?: number[]
+  /** AH2-075: cierre anticipado: la supervisión se exige hasta la salida del personal. */
+  cierresAnticipados?: Array<{ dia: number; salida: string }>
   /** Tope de francos FULL+PART por día. */
   maxFrancosDia?: number
   maxFrancosPorDia?: number[]
@@ -227,6 +234,13 @@ export function validarHorario(e: EntradaValidacion): ResultadoValidacion {
     })
 
     if (persona.contrato === 'FULL' || persona.contrato === 'PART') {
+      // AH2-075: local cerrado. Nadie trabaja; el día cerrado es franco solo para quien lo tiene fijo ahí, para el
+      // resto es un feriado pagado (una jornada menos: FULL 8 h, PART objetivo ÷ 6) y no cuenta como franco.
+      const cerrados = e.diasCerrados ?? []
+      for (const d of cerrados) if (dias[d]?.length) v.push({ codigo: 'OP_DIA_CERRADO', nivel: 'OPERATIVA', colaboradorId: h.colaboradorId, dia: d, detalle: `${nombre}: trabaja el ${DIAS[d]}, con el local cerrado.` })
+      const fijo = francoFijoDe(e.excepciones ?? [], h.colaboradorId, nombre)
+      const pagados = cerrados.filter(d => d !== fijo).length
+      const diasContrato = pagados ? dias.map((b, d) => (cerrados.includes(d) && d !== fijo && !b?.length ? null : b)) : dias
       // AH2-056: un pedido de turno fija la cantidad de cortadas FULL de la semana ('max' sin resolver: no se exige).
       const reglas = e.perfil.contratos[persona.contrato]
       const pedido = reglasDeTurno(e.excepciones ?? [], h.colaboradorId, nombre)
@@ -237,15 +251,16 @@ export function validarHorario(e: EntradaValidacion): ResultadoValidacion {
           ? { ...reglas, horasSemanaMax: ad.horas, maxBloquesDia: 2, horasDiaMax: 8, corteMinHoras: 4,
               ...(ad.modo === 'exacto' ? { horasSemanaExactas: ad.horas } : ad.fichaHoras !== undefined ? { horasSemanaMin: ad.fichaHoras } : {}) }
           : reglas
-      validarContrato(v, h.colaboradorId, nombre, dias, reglasPersona, persona.contrato)
+      validarContrato(v, h.colaboradorId, nombre, diasContrato, conFeriados(reglasPersona, pagados, persona.contrato, ad), persona.contrato)
       validarDescanso(v, h.colaboradorId, nombre, dias, e.perfil.descansoEntreJornadasHoras, e.semanaAnterior, e.finDomingoAnteriorPorId)
-      validarExcepciones(v, h.colaboradorId, nombre, dias, (e.excepciones ?? []).filter(x => x.colaboradorId?x.colaboradorId===h.colaboradorId:x.colaboradorNombre === nombre))
+      validarExcepciones(v, h.colaboradorId, nombre, diasContrato, (e.excepciones ?? []).filter(x => x.colaboradorId?x.colaboradorId===h.colaboradorId:x.colaboradorNombre === nombre))
     }
   }
 
   // Tope de francos simultáneos (FULL + PART)
   if (e.maxFrancosDia !== undefined || e.maxFrancosPorDia) {
     for (let d = 0; d < 7; d++) {
+      if (e.diasCerrados?.includes(d)) continue // AH2-075: el día cerrado no reparte francos
       const n = horariosContrato.filter(h => {
         const c = porId.get(h.colaboradorId)?.contrato
         return (c === 'FULL' || c === 'PART') && h.jornadas.some(j => j.dia === d && j.esFranco)
@@ -312,7 +327,8 @@ function validarContrato(
     if (r.horasDiaMin !== undefined && horasDia[d] < r.horasDiaMin - 0.01) push('NORM_HORAS_DIA_MIN', `${horasDia[d]} h el ${DIAS[d]} (mínimo ${r.horasDiaMin}).`, d)
     if (r.horasDiaMax !== undefined && horasDia[d] > r.horasDiaMax + 0.01) push('NORM_HORAS_DIA_MAX', `${horasDia[d]} h el ${DIAS[d]} (máximo ${r.horasDiaMax}).`, d)
   })
-  if (r.jornadasCortadasExactas !== undefined && cortadas !== r.jornadasCortadasExactas) {
+  if (r.jornadasCortadasExactas !== undefined && cortadas !== r.jornadasCortadasExactas &&
+    !(r.jornadasCortadasMinimas !== undefined && cortadas >= r.jornadasCortadasMinimas && cortadas <= r.jornadasCortadasExactas)) {
     push('NORM_CORTADAS', `${cortadas} jornadas cortadas (deben ser ${r.jornadasCortadasExactas}).`)
   }
   if (r.composicionHorasDia) {
@@ -321,6 +337,39 @@ function validarContrato(
     if (real.length !== esperada.length || real.some((x, i) => !eq(x, esperada[i]))) {
       push('NORM_COMPOSICION', `jornadas de ${real.join('+')} h (composición esperada ${esperada.join('+')} h).`)
     }
+  }
+}
+
+/** AH2-075: día de franco fijo de la persona (franco_dia sin días acotados). */
+function francoFijoDe(exc: ExcepcionSemanal[], id: string, nombre: string): number | undefined {
+  const x = exc.find(e => e.tipo === 'franco_dia' && !e.dias && (e.colaboradorId ? e.colaboradorId === id : e.colaboradorNombre === nombre))
+  const d = x ? parseInt(x.valor ?? '-1') : -1
+  return d >= 0 && d < 7 ? d : undefined
+}
+
+/**
+ * AH2-075: reglas de contrato con feriados pagados. FULL: una jornada de 8 h menos por feriado (48 → 40 h; la de 8 h
+ * pudo ser cortada). PART: una jornada promedio menos (objetivo ÷ 6, en medias horas) en los límites semanales.
+ */
+function conFeriados(r: ReglasContrato, pagados: number, contrato: 'FULL' | 'PART', ad?: { modo: 'exacto' | 'hasta'; horas: number; fichaHoras?: number }): ReglasContrato {
+  if (!pagados) return r
+  if (contrato === 'FULL') {
+    const comp = [...(r.composicionHorasDia ?? [])]
+    for (let i = 0; i < pagados; i++) { const k = comp.indexOf(8); if (k >= 0) comp.splice(k, 1) }
+    return {
+      ...r,
+      ...(r.horasSemanaExactas !== undefined ? { horasSemanaExactas: r.horasSemanaExactas - 8 * pagados } : {}),
+      ...(r.composicionHorasDia ? { composicionHorasDia: comp } : {}),
+      ...(r.jornadasCortadasExactas !== undefined ? { jornadasCortadasMinimas: Math.max(0, r.jornadasCortadasExactas - pagados) } : {}),
+    }
+  }
+  if (!ad) return r
+  const base = ad.modo === 'exacto' ? ad.horas : ad.fichaHoras ?? ad.horas
+  const menos = pagados * Math.floor(base * 2 / 6 + 0.5) / 2
+  return {
+    ...r, horasSemanaMax: r.horasSemanaMax - menos,
+    ...(r.horasSemanaExactas !== undefined ? { horasSemanaExactas: r.horasSemanaExactas - menos } : {}),
+    ...(r.horasSemanaMin !== undefined ? { horasSemanaMin: r.horasSemanaMin - menos } : {}),
   }
 }
 
@@ -379,6 +428,9 @@ function validarExcepciones(v: Violacion[], id: string, nombre: string, dias: (B
           break
         case 'no_despues_de':
           if (!franco && x.valor && b[b.length - 1].fin > min(x.valor)) push(`sale después de ${x.valor} el ${DIAS[d]}`)
+          break
+        case 'no_termina_a':
+          if (!franco && x.valor && b[b.length - 1].fin === min(x.valor)) push(`sale justo a las ${x.valor} el ${DIAS[d]}`)
           break
         case 'solo_matutino':
           if (!franco && b[0].ini > min('10:00')) push(`turno no matutino el ${DIAS[d]}`)
@@ -591,6 +643,9 @@ function validarReglasOperativas(
   }
 
   for (let d = 0; d < 7; d++) {
+    // AH2-075: con el local cerrado no hay apertura ni supervisión; con cierre anticipado, supervisión hasta la salida.
+    const finSup = finSupervision({ cerrados: e.diasCerrados, cierresAnticipados: e.cierresAnticipados }, d)
+    if (finSup === null) continue
     const auxEn = (s: number) => [...auxCaja].filter(([, m]) => enCaja(m, d, s)).map(([id]) => id)
     const evEn = (s: number) => evCaja.filter(a => enCaja(a.slotsCajaPorDia, d, s)).map(a => a.colaboradorId)
 
@@ -620,7 +675,7 @@ function validarReglasOperativas(
     // y el motor (validarCobertura0922).
     {
       const sinParado: string[] = []
-      for (let s = 2; s <= 27; s++) {
+      for (let s = 2; s < finSup; s++) {
         const parados = [...presencia].filter(([id, p]) => p[d][s] && !enCaja(auxCaja.get(id), d, s)).length
         // Excepción AH2-037/042: franja autorizada por la sucursal con un único AUX presente (puede estar en caja).
         const presentes = [...presencia].filter(([, p]) => p[d][s]).length

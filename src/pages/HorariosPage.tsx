@@ -1,3 +1,4 @@
+import { diasEspecialesDeSemana, excepcionesDiasEspeciales, francosForzadosDiasEspeciales, topesFrancosDiasEspeciales } from '../utils/diasEspeciales'
 import { validarResultadoSemana, estadoValidacion } from '../utils/validacionSemana'
 import { useReglas } from '../hooks/useReglas'
 import { useCallback, useMemo, useState } from 'react'
@@ -113,9 +114,12 @@ export default function HorariosPage() {
     const cajeros = colaboradoresActivos.filter(c => c.tipo === 'FULL' || c.tipo === 'PART')
     // Salida máxima de cajeros de la sucursal (22:30 por defecto): también se controla en las correcciones.
     const finCajeros = ultimaSemana.hibrido?.entrada?.cajeros_fin_hora_limite ?? FIN_CAJEROS_POR_DEFECTO
-    const excepcionesValidacion = finCajeros < '23:00'
+    // AH2-075: días especiales de la semana (cierre anticipado por cajero, local cerrado, francos en los días preferidos).
+    const esp = diasEspecialesDeSemana(reglas, ultimaSemana.fechaLunes)
+    const excepcionesValidacion = [...(finCajeros < '23:00'
       ? [...excepcionesReglas, ...cajeros.map(c => ({ id: `fin-cajeros-${c.id}`, colaboradorNombre: c.nombre, tipo: 'no_despues_de', valor: finCajeros, descripcion: 'salida máxima de cajeros de la sucursal' }) as ExcepcionSemanal)]
-      : excepcionesReglas
+      : excepcionesReglas), ...excepcionesDiasEspeciales(esp, cajeros.map(c => c.nombre)),
+      ...francosForzadosDiasEspeciales(esp, cajeros, normalizarExcepciones(excepcionesReglas))]
     // AH2-066: el mismo tope de francos por día que al generar. Lo que ya estaba guardado no se invalida:
     // una corrección solo no puede sumar francos por encima del tope.
     const topes = topesFrancosPorDia({
@@ -124,6 +128,11 @@ export default function HorariosPage() {
       supervisoresDeFranco: supervisoresDeFrancoPorDia(auxiliaresActivos.map(conDisp)),
       francosFijosCajeros: francosFijosPorDia(normalizarExcepciones(excepcionesReglas), cajeros.map(c => c.nombre)),
       maximoConfigurado: capFrancosDeReglas(reglas, ultimaSemana.fechaLunes),
+    })
+    if (esp) topes.cajerosPorDia = topesFrancosDiasEspeciales({
+      esp, cajeros: cajeros.length,
+      francosFijosCajeros: francosFijosPorDia(normalizarExcepciones(excepcionesValidacion), cajeros.map(c => c.nombre)),
+      supervisoresDeFranco: supervisoresDeFrancoPorDia(auxiliaresActivos.map(conDisp)),
     })
     const idsCajeros = new Set(cajeros.map(c => c.id))
     const maxFrancosPorDia = topes.cajerosPorDia.map((t, d) => Math.max(t, ultimaSemana.horarios
@@ -135,6 +144,8 @@ export default function HorariosPage() {
         excepciones: excepcionesValidacion,
         maxFrancosDia: Math.max(...maxFrancosPorDia, 1),
         maxFrancosPorDia,
+        diasCerrados: esp?.cerrados,
+        cierresAnticipados: esp?.anticipados.map(a => ({ dia: a.dia, salida: a.salidaPersonal })),
         horasAdicionales: horasAdicionalesDeReglas(reglas, ultimaSemana.fechaLunes),
         minimosCajeros: demandaMinimaDeReglas(reglas, ultimaSemana.fechaLunes),
         operativa,

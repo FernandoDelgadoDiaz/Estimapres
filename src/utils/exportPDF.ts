@@ -132,6 +132,7 @@ export function filasHorariosCaja(resultado: ResultadoAsignacion, nombres: Map<s
       const j = porDia.get(d)
       if (!j) return '-'
       if (j.ausencia) return AUSENTE
+      if (j.feriado) return 'CERRADO'
       if (j.esFranco) return 'FRANCO'
       for (const t of j.turnos) minutos += aMin(t.fin) - aMin(t.inicio)
       const bloques = j.turnos.map(t => `${hhmm(t.inicio)}-${hhmm(t.fin)}`).join('\n')
@@ -149,7 +150,7 @@ export function filasHorariosCaja(resultado: ResultadoAsignacion, nombres: Map<s
       const b = bloquesCaja(caja?.slotsCajaPorDia[d])
       if (b.length) return b.join('\n')
       const j = pres?.jornadas.find(x => x.dia === d)
-      return j?.ausencia ? AUSENTE : j?.esFranco ? 'FRANCO' : SIN_CAJA
+      return j?.ausencia ? AUSENTE : j?.feriado ? 'CERRADO' : j?.esFranco ? 'FRANCO' : SIN_CAJA
     })
     const slots = (caja?.slotsCajaPorDia ?? []).reduce((n, f) => n + f.filter(Boolean).length, 0)
     filas.push({ colaboradorId: id, nombre: nombres.get(id)?.nombre ?? caja?.nombre ?? id, tipo: 'AUX', horas: slots / 2, celdas })
@@ -181,6 +182,7 @@ export function filasPresenciaApoyo(
     const celdas = Array.from({ length: 7 }, (_, d) => {
       const j = porDia.get(d)
       if (j?.ausencia) return AUSENTE
+      if (j?.feriado) return 'CERRADO'
       if (!j || j.esFranco || !j.turnos.length) return 'FRANCO'
       for (const t of j.turnos) minutos += aMin(t.fin) - aMin(t.inicio)
       return j.turnos.map(t => `${hhmm(t.inicio)}-${hhmm(t.fin)}`).join('\n')

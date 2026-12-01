@@ -166,6 +166,7 @@ function reglaAFila(r: ReglaConfigurable): Omit<FilaRegla, 'created_at'> {
       cantidad: r.cantidad,
       ...(r.turno ? { turno: r.turno } : {}), // AH2-056: pedido de turno (jsonb, sin migración)
       ...(r.modoHoras ? { modoHoras: r.modoHoras } : {}), // AH2-071: horas adicionales PART
+      ...(r.modoDia ? { modoDia: r.modoDia, sinFrancos: !!r.sinFrancos } : {}), // AH2-075: días especiales (jsonb, sin migración)
     },
     activa: r.activa,
     sucursal_id: getSucursalActual(),
@@ -189,6 +190,7 @@ export function filaARegla(f: FilaRegla): ReglaConfigurable {
     cantidad: p.cantidad as number | undefined,
     ...(p.turno ? { turno: p.turno as ReglaConfigurable['turno'] } : {}),
     ...(p.modoHoras ? { modoHoras: p.modoHoras as ReglaConfigurable['modoHoras'] } : {}),
+    ...(p.modoDia ? { modoDia: p.modoDia as ReglaConfigurable['modoDia'], sinFrancos: !!p.sinFrancos } : {}),
     vigenciaDesde: f.fecha_desde ?? undefined,
     vigenciaHasta: f.fecha_hasta ?? undefined,
     activa: f.activa,

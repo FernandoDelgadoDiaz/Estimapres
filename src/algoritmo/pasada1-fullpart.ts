@@ -34,7 +34,7 @@ import type {
   Colaborador,
   SesgoTurno,
 } from "./types";
-import { estadoObjetivoHoras, type ContratoSlots, type CumplimientoHoras } from "./contratos";
+import { contratoConFeriados, estadoObjetivoHoras, feriadosPagados, type ContratoSlots, type CumplimientoHoras } from "./contratos";
 import { reglasDeTurno } from "./turnos";
 import {
   CATALOGO_FULL_CORRIDAS,
@@ -142,6 +142,7 @@ export function ejecutarPasada1(input: InputAlgoritmo, reoptimizar = true): Resu
   // cubra con las jornadas que el catálogo vigente permite (cortadas FULL).
   const pesosEfectivos = aperturaSoloAux ? pesos : reforzarApertura(pesos);
   const francoMedioCorridos = input.franco_medio_corridos ?? false;
+  const cerrados = input.dias_cerrados ?? [];
 
   const cobertura: number[][] = Array.from({ length: 7 }, () => new Array(30).fill(0));
   const francos_full: number[] = new Array(7).fill(0);
@@ -165,7 +166,8 @@ export function ejecutarPasada1(input: InputAlgoritmo, reoptimizar = true): Resu
   // podía tomar ese único lugar antes que quien tiene el franco fijo ahí y la generación quedaba sin plan.
   const francoFijo = new Map<string, number>();
   for (const c of orden) {
-    const e = excepciones.find(x => x.tipo === "franco_dia" && !x.dias && (x.colaboradorId ? x.colaboradorId === c.id : x.colaboradorNombre === c.nombre));
+    // AH2-075: también el franco forzado de un día puntual (cierre anticipado imposible para la persona).
+    const e = excepciones.find(x => x.tipo === "franco_dia" && (!x.dias || x.dias.includes(parseInt(x.valor ?? "-1"))) && (x.colaboradorId ? x.colaboradorId === c.id : x.colaboradorNombre === c.nombre));
     const d = e ? parseInt(e.valor ?? "-1") : -1;
     if (d >= 0 && d < 7) francoFijo.set(c.id, d);
   }
@@ -193,8 +195,8 @@ export function ejecutarPasada1(input: InputAlgoritmo, reoptimizar = true): Resu
       const pre = prefijosUtilidad(demanda, cobertura, pesosEfectivos);
       const contrato = contratoPart(input, colab.id);
       const nueva = es_full
-        ? optimizarSemanaFull(colab, pre, francos_full, francos_part, excepciones, sesgo, capPara(colab.id), aperturaSoloAux, francoMedioCorridos, input.inicio_minimo_lunes_por_colaborador?.[colab.id] ?? 0)
-        : optimizarSemanaPart(colab, pre, francos_full, francos_part, excepciones, sesgo, capPara(colab.id), contrato, PEN_HORA, input.inicio_minimo_lunes_por_colaborador?.[colab.id] ?? 0);
+        ? optimizarSemanaFull(colab, pre, francos_full, francos_part, excepciones, sesgo, capPara(colab.id), aperturaSoloAux, francoMedioCorridos, input.inicio_minimo_lunes_por_colaborador?.[colab.id] ?? 0, cerrados)
+        : optimizarSemanaPart(colab, pre, francos_full, francos_part, excepciones, sesgo, capPara(colab.id), contrato, PEN_HORA, input.inicio_minimo_lunes_por_colaborador?.[colab.id] ?? 0, cerrados);
       const penal = (sem: Jornada[]) => (es_full ? 0 : penalizacionHoras(sem, contrato, PEN_HORA));
 
       let elegida: Jornada[] | null = previa;
@@ -267,13 +269,13 @@ export function ejecutarPasada1(input: InputAlgoritmo, reoptimizar = true): Resu
         : "La ficha no informa horas semanales: se planificó sin objetivo de horas.";
     } else if (fila.diferenciaHoras! > 0) {
       // AH2-020: cota individual exacta (demanda 0, sin francos de otros, tope de francos relajado).
-      const cota = optimizarSemanaPart(c, ceros, new Array(7).fill(0), new Array(7).fill(0), excepciones, SESGO_NEUTRO, 7, contrato);
+      const cota = optimizarSemanaPart(c, ceros, new Array(7).fill(0), new Array(7).fill(0), excepciones, SESGO_NEUTRO, 7, contrato, PENALIZACION_HORA_FALTANTE, 0, cerrados);
       fila.cotaHoras = cota ? slotsSemana(cota) / 2 : 0;
       // Máximo alcanzable por reglas: misma DP con utilidad de cobertura nula.
       const otros_ff = [...francos_full];
       const otros_fp = [...francos_part];
       for (const j of sem) if (j.bloques.length === 0) otros_fp[j.dia] -= 1;
-      const maxima = optimizarSemanaPart(c, ceros, otros_ff, otros_fp, excepciones, SESGO_NEUTRO, cap_francos, contrato);
+      const maxima = optimizarSemanaPart(c, ceros, otros_ff, otros_fp, excepciones, SESGO_NEUTRO, cap_francos, contrato, PENALIZACION_HORA_FALTANTE, 0, cerrados);
       fila.factibleHoras = maxima ? slotsSemana(maxima) / 2 : 0;
       const propias = excepciones.filter(x => x.colaboradorNombre === c.nombre).map(x => x.descripcion || x.tipo);
       fila.motivo = !maxima
@@ -298,7 +300,27 @@ function slotsSemana(semana: Jornada[] | undefined): number {
 const EPS_HORA_ADICIONAL = 0.01;
 
 function contratoPart(input: InputAlgoritmo, id: string): ContratoSlots {
-  return input.contratos?.[id] ?? { objetivoSlots: MAX_SLOTS_PART_HISTORICO, maximoSlots: MAX_SLOTS_PART_HISTORICO };
+  const c = input.contratos?.[id] ?? { objetivoSlots: MAX_SLOTS_PART_HISTORICO, maximoSlots: MAX_SLOTS_PART_HISTORICO };
+  if (!input.dias_cerrados?.length) return c;
+  const colab = input.colaboradores.find(x => x.id === id);
+  return contratoConFeriados(c, colab ? feriadosPagados(input.dias_cerrados, francoFijoDe(input.excepciones ?? [], colab)) : 0);
+}
+
+/** AH2-075: día de franco fijo de la persona (franco_dia sin días acotados), si tiene. */
+function francoFijoDe(excepciones: ExcepcionSemanal[], colab: Colaborador): number | undefined {
+  const e = excepciones.find(x => x.tipo === "franco_dia" && !x.dias && (x.colaboradorId ? x.colaboradorId === colab.id : x.colaboradorNombre === colab.nombre));
+  const d = e ? parseInt(e.valor ?? "-1") : -1;
+  return d >= 0 && d < 7 ? d : undefined;
+}
+
+/**
+ * AH2-075: candidatos de un día cerrado. Con franco fijo ese día → su franco (sin tope: no lo elige el motor).
+ * Si no → feriado pagado: no trabaja, no es franco y vale una jornada (FULL: consume una de 8 h, corrida o cortada).
+ */
+function candidatosDiaCerrado(colab: Colaborador, dia: number, excepciones: ExcepcionSemanal[], es_full: boolean): Candidato[] {
+  if (francoFijoDe(excepciones, colab) === dia) return [{ bloques: [], inicio: 0, finB: 0, util: 0, es_manana: false, item: -1 }];
+  if (!es_full) return [{ bloques: [], inicio: 0, finB: 0, util: 0, es_manana: false, item: ITEM_FERIADO }];
+  return [1, 4].map(consume => ({ bloques: [], inicio: 0, finB: 0, util: 0, es_manana: false, item: ITEM_FERIADO, consume }));
 }
 
 function penalizacionHoras(semana: Jornada[], contrato: ContratoSlots, pen = PENALIZACION_HORA_FALTANTE): number {
@@ -440,6 +462,14 @@ function jornadaViolaExcepcion(
         }
         break;
       }
+      case "no_termina_a": {
+        // AH2-075: cierre anticipado: nadie termina justo al cierre al público (todavía hay fila).
+        if (!es_franco && e.valor) {
+          const [h, m] = e.valor.split(":").map(Number);
+          if (jornada.bloques[jornada.bloques.length - 1].slot_fin === (h - 8) * 2 + Math.floor(m / 30)) return true;
+        }
+        break;
+      }
       case "siempre_cierre": {
         if (!es_franco) {
           // Las jornadas de mañana corridas quedan permitidas (H-F4/H-P3 exigen
@@ -477,8 +507,12 @@ interface Candidato {
   finB: number;        // bucket del fin: 0 = franco, 1 = fin ≤ 24, k = fin-23 para fin 25..30
   util: number;
   es_manana: boolean;  // corrida con inicio 09:00-11:00
-  item: number;        // FULL: índice de ítem; PART: duración en slots; -1 = franco
+  item: number;        // FULL: índice de ítem; PART: duración en slots; -1 = franco; ITEM_FERIADO = feriado pagado
+  /** AH2-075 (FULL): ítem de 8 h que consume el feriado pagado (1 = corrida, 4 = cortada). */
+  consume?: number;
 }
+/** AH2-075: feriado pagado (local cerrado, no es el franco). */
+const ITEM_FERIADO = -2;
 
 // H-D1: el slot s empieza a las 08:00 + 30·s; de 23:00 (slot 30) a 08:00 hay 9 h = 18 slots.
 // descanso = (30 - fin_prev) + 18 + inicio_sig ≥ 24  ⟺  inicio_sig ≥ fin_prev - 24.
@@ -659,6 +693,7 @@ function optimizarSemanaFull(
   aperturaSoloAux: boolean,
   francoMedioCorridos: boolean,
   inicioMinimoLunes = 0,
+  cerrados: readonly number[] = [],
 ): Jornada[] | null {
   const cands_por_dia: Candidato[][] = [];
   for (let d = 0; d < 7; d++) {
@@ -674,6 +709,7 @@ function optimizarSemanaFull(
         aperturaSoloAux
       ).filter(c => d !== 0 || c.item === -1 || c.inicio >= inicioMinimoLunes)
     );
+    if (cerrados.includes(d)) cands_por_dia[d] = candidatosDiaCerrado(colab, d, excepciones, true);
   }
 
   // R4 "franco y medio franco corridos": dimensión extra de "obligación de
@@ -727,7 +763,11 @@ function optimizarSemanaFull(
                 }
 
                 let nsBase: number;
-                if (c.item === -1) {
+                if (c.item === ITEM_FERIADO) {
+                  // AH2-075: feriado pagado: consume una jornada de 8 h; no cuenta como franco ni como mañana.
+                  if (!TIENE_ITEM[c.consume!][cnt]) continue;
+                  nsBase = (fu * 3 + man) * CNT_FULL + (cnt - PASO_ITEM[c.consume!]); // finB=0
+                } else if (c.item === -1) {
                   if (fu === 1) continue;
                   nsBase = (3 + man) * CNT_FULL + cnt; // finB=0, fu=1
                 } else {
@@ -788,6 +828,7 @@ function optimizarSemanaPart(
   contrato: ContratoSlots = { objetivoSlots: MAX_SLOTS_PART_HISTORICO, maximoSlots: MAX_SLOTS_PART_HISTORICO },
   penHora: number = PENALIZACION_HORA_FALTANTE,
   inicioMinimoLunes = 0,
+  cerrados: readonly number[] = [],
 ): Jornada[] | null {
   const MAX_SLOTS_PART = Math.max(0, Math.floor(contrato.maximoSlots));
   const OBJETIVO = contrato.objetivoSlots === null ? 0 : Math.min(MAX_SLOTS_PART, Math.max(0, Math.floor(contrato.objetivoSlots)));
@@ -806,6 +847,7 @@ function optimizarSemanaPart(
         !!contrato.adicional
       ).filter(c => d !== 0 || c.item === -1 || c.inicio >= inicioMinimoLunes)
     );
+    if (cerrados.includes(d)) cands_por_dia[d] = candidatosDiaCerrado(colab, d, excepciones, false);
   }
 
   const S = NUM_ESTADOS_PART;
@@ -830,7 +872,9 @@ function optimizarSemanaPart(
             for (let ci = 0; ci < cands.length; ci++) {
               const c = cands[ci];
               let ns: number;
-              if (c.item === -1) {
+              if (c.item === ITEM_FERIADO) {
+                ns = (fu * 3 + man) * USADOS + usados; // AH2-075: feriado pagado (finB=0, sin franco, sin horas)
+              } else if (c.item === -1) {
                 if (fu === 1) continue;
                 ns = (3 + man) * USADOS + usados; // finB=0, fu=1
               } else {
@@ -974,8 +1018,10 @@ export function* desplazamientosConSobrante(
 /** Exacta individual con catálogos/DP vigentes; no demuestra factibilidad conjunta. */
 export function factibilidadIndividual(input:InputAlgoritmo,p:Colaborador){
  const pre=Array.from({length:7},()=>Array(31).fill(0)),z=Array(7).fill(0),exc=input.excepciones??[]
- const w=p.rol==='FULL'?optimizarSemanaFull(p,pre,z,z,exc,SESGO_NEUTRO,7,input.apertura_solo_aux??true,input.franco_medio_corridos??false,input.inicio_minimo_lunes_por_colaborador?.[p.id]??0):optimizarSemanaPart(p,pre,z,z,exc,SESGO_NEUTRO,7,contratoPart(input,p.id),PENALIZACION_HORA_FALTANTE,input.inicio_minimo_lunes_por_colaborador?.[p.id]??0)
- return !!w&&slotsSemana(w)===(p.rol==='FULL'?96:contratoPart(input,p.id).objetivoSlots)
+ const cerrados=input.dias_cerrados??[]
+ const w=p.rol==='FULL'?optimizarSemanaFull(p,pre,z,z,exc,SESGO_NEUTRO,7,input.apertura_solo_aux??true,input.franco_medio_corridos??false,input.inicio_minimo_lunes_por_colaborador?.[p.id]??0,cerrados):optimizarSemanaPart(p,pre,z,z,exc,SESGO_NEUTRO,7,contratoPart(input,p.id),PENALIZACION_HORA_FALTANTE,input.inicio_minimo_lunes_por_colaborador?.[p.id]??0,cerrados)
+ // AH2-075: cada feriado pagado (local cerrado, no es su franco fijo) descuenta una jornada de 8 h al FULL.
+ return !!w&&slotsSemana(w)===(p.rol==='FULL'?96-16*feriadosPagados(cerrados,francoFijoDe(exc,p)):contratoPart(input,p.id).objetivoSlots)
 }
 
 /**
@@ -997,7 +1043,7 @@ export function resolverCortadasMaximas(input: InputAlgoritmo): InputAlgoritmo {
     for (let n = 4; n >= 0; n--) {
       const prueba = nuevas.map(e => (mia(e) ? { ...e, valor: String(n) } : e));
       const w = optimizarSemanaFull(p, pre, z, z, prueba, SESGO_NEUTRO, 7, input.apertura_solo_aux ?? true,
-        input.franco_medio_corridos ?? false, input.inicio_minimo_lunes_por_colaborador?.[p.id] ?? 0);
+        input.franco_medio_corridos ?? false, input.inicio_minimo_lunes_por_colaborador?.[p.id] ?? 0, input.dias_cerrados ?? []);
       if (w) { elegido = n; break; }
     }
     nuevas = nuevas.map(e => (mia(e) ? { ...e, valor: String(elegido) } : e));

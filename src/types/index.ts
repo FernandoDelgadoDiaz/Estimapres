@@ -32,6 +32,8 @@ export interface JornadaAsignada {
    * porque una ausencia no es un franco ni una jornada nueva.
    */
   ausencia?: AusenciaJornada
+  /** AH2-075: local cerrado ese día y no es su franco (feriado pagado). Solo para mostrar «CERRADO». */
+  feriado?: boolean
 }
 
 /** AH2-057 · Ausencia sobre una jornada ya comunicada. */
@@ -126,6 +128,8 @@ export interface ExcepcionSemanal {
   id: string
   colaboradorNombre: string
   tipo: 'inicio_no_despues_de' | 'franco_dia' | 'no_antes_de' | 'no_despues_de' | 'siempre_cierre' | 'solo_matutino' | 'solo_nocturno'
+    // AH2-075: cierre anticipado: no termina exactamente a esa hora (cierre al público, todavía hay fila).
+    | 'no_termina_a'
     // AH2-056: pedido de turno (cantidad de cortadas FULL en la semana y mínimo de mañanas).
     | 'cortadas_semana' | 'mananas_min' | 'cortada_inicio_hasta'
   valor?: string
@@ -167,6 +171,7 @@ export type TipoReglaLocal =
   | 'max_bloques_caja_aux_dia'     // AH2-070: tramos de caja por día de cada supervisor
   | 'eventuales_caja_hora_limite'
   | 'max_francos_dia'    // máximo N francos el mismo día
+  | 'dia_especial'       // AH2-075: día cerrado, cierre anticipado o sin francos (por fecha; ver utils/diasEspeciales)
   | 'margen_continuidad' // AH2-063: horas de cobertura que se aceptan perder por semana para no cambiar horarios dentro del mes
   // Reglas operativas booleanas (toggles). El campo `activa` de la regla
   // guarda el estado del toggle. Si NO existe una regla de ese tipo, se usa
@@ -189,6 +194,9 @@ export interface ReglaConfigurable {
   /** AH2-071: «exacto» = trabaja esas horas; «hasta» = entre la ficha y esas horas (las suma si mejoran la cobertura). */
   modoHoras?: 'exacto' | 'hasta'
   turno?: 'manana' | 'intermedio' | 'tarde' | 'noche' | 'cortado' | 'cierre' // AH2-056: solo tipo 'turno'
+  /** AH2-075: solo tipo 'dia_especial' (horaDesde = cierre al público, horaHasta = salida del personal). */
+  modoDia?: 'cerrado' | 'cierre_anticipado' | 'sin_francos'
+  sinFrancos?: boolean
   vigenciaDesde?: string     // YYYY-MM-DD (opcional: restricción temporal)
   vigenciaHasta?: string
   activa: boolean

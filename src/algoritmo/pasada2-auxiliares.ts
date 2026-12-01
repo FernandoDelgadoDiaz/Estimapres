@@ -23,7 +23,10 @@
 import { activaRecursos, aperturaAuxUnicoAutorizada, erroresDatosRecursos, excepcionAperturaAuxUnico } from "./politicaRecursos";
 import type { InputAlgoritmo, AsignacionAux, DiaSemana, SlotIdx, RegulaViolada } from "./types";
 import { ejecutarPasada1, type ResultadoPasada1 } from "./pasada1-fullpart";
-import { validarPresenciaAux0809, validarCobertura0922 } from "./reglas";
+import { validarPresenciaAux0809, validarCobertura0922, type HorarioEspecialLocal } from "./reglas";
+
+/** AH2-075: horario especial del local de la semana (días cerrados y cierres anticipados). */
+const horarioEspecialDe = (input: InputAlgoritmo): HorarioEspecialLocal => ({ cerrados: input.dias_cerrados, cierresAnticipados: input.cierres_anticipados });
 
 export interface ResultadoPasada2 {
   asignacion_aux: Record<string, AsignacionAux[][]>; // [colab_id][dia][slot]
@@ -45,8 +48,8 @@ export function ejecutarPasada2(input: InputAlgoritmo, resultado_pasada1: Result
 
   // === PASO 1: reglas de presencia de entrada (se informan, no abortan) ===
   const violaciones_input: RegulaViolada[] = [
-    ...(aperturaSoloAux ? validarPresenciaAux0809(input.presencia_aux) : []),
-    ...validarCobertura0922(input.presencia_aux),
+    ...(aperturaSoloAux ? validarPresenciaAux0809(input.presencia_aux, horarioEspecialDe(input)) : []),
+    ...validarCobertura0922(input.presencia_aux, horarioEspecialDe(input)),
   ];
 
   violaciones_input.push(...erroresDatosRecursos(input,Object.keys(input.disponibilidad_eventual)).map(detalle=>({regla:'DATOS-RECURSOS',detalle})));
