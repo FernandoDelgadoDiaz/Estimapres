@@ -17,6 +17,7 @@ import { FranjasSupervisorSolo, MaximosEventuales, MensajesMotor, useConfiguraci
 import { ddmm, proximoLunesISO } from '../hibrido/configuracionSimple'
 import { TURNOS, turnosDeContrato, type TurnoPedido } from '../algoritmo/turnos'
 import { supabase } from '../lib/supabase'
+import { diaEspecialDeRegla, erroresDiaEspecial, reglaDeDiaEspecial, type ModoDiaEspecial } from '../utils/diasEspeciales'
 
 const TEXTO_OPERATIVA: Record<TipoReglaOperativa, { titulo: string; ayuda: string }> = {
   apertura_solo_aux: { titulo: 'La caja la abre un supervisor (08:00 a 09:00)', ayuda: 'Apagado: la abre un cajero.' },
@@ -182,6 +183,16 @@ export default function ReglasPage() {
         <FormMinimo onRegla={agregarRegla} />
       </Seccion>
 
+      <Seccion titulo="Días especiales" descripcion="Feriados con el local cerrado, días con cierre anticipado y días sin francos. Se aplican solos en la semana que los contiene.">
+        <ListaReglas
+          items={reglas.filter(r => r.ambito === 'local' && r.tipo === 'dia_especial').sort((a, b) => (a.vigenciaDesde ?? '').localeCompare(b.vigenciaDesde ?? ''))
+            .map(r => ({ id: r.id, texto: diaEspecialDeRegla(r) ? r.descripcion : `${r.descripcion} · datos incompletos: quitala y cargala de nuevo`, periodo: r.vigenciaDesde ? ddmm(r.vigenciaDesde) : '', activa: r.activa,
+              onPausar: () => toggleActiva(r.id), onQuitar: () => { if (confirm(`¿Quitar «${r.descripcion}»?`)) eliminarRegla(r.id) } }))}
+          vacio="No hay días especiales cargados."
+        />
+        <FormDiaEspecial onRegla={agregarRegla} />
+      </Seccion>
+
     </Pagina>
   )
 }
@@ -273,6 +284,44 @@ function FormPersona({ cajeros, onRegla }: { cajeros: Array<{ id: string; nombre
         <option value="semana">La semana que viene</option><option value="anio">Hasta fin de año</option><option value="siempre">Sin fecha de fin</option><option value="fechas">Elegir fechas</option>
       </select>
       {temporal && <><input aria-label="Desde" type="date" value={desde} onChange={e => setDesde(e.target.value)} style={estiloCampo} /><input aria-label="Hasta" type="date" value={hasta} onChange={e => setHasta(e.target.value)} style={estiloCampo} /></>}
+      <Boton onClick={agregar}>Agregar</Boton>
+      {error && <p role="alert" style={{ flexBasis: '100%', margin: 0, color: 'var(--danger)', fontSize: '13px' }}>{error}</p>}
+    </div>
+  )
+}
+
+const TEXTO_MODO: Record<ModoDiaEspecial, string> = {
+  cerrado: 'Local cerrado (feriado)',
+  cierre_anticipado: 'Cierre anticipado',
+  sin_francos: 'Sin francos ese día',
+}
+
+/** AH2-075: carga de un día especial de la sucursal. */
+function FormDiaEspecial({ onRegla }: { onRegla: (r: NuevaRegla) => void }) {
+  const [fecha, setFecha] = useState(''), [modo, setModo] = useState<ModoDiaEspecial>('cierre_anticipado')
+  const [cierre, setCierre] = useState('18:00'), [salida, setSalida] = useState('19:00'), [sinFrancos, setSinFrancos] = useState(true)
+  const [error, setError] = useState('')
+  const agregar = () => {
+    const d = { fecha, modo, sinFrancos: modo === 'sin_francos' || (modo === 'cierre_anticipado' && sinFrancos),
+      ...(modo === 'cierre_anticipado' ? { cierrePublico: cierre, salidaPersonal: salida } : {}) }
+    const errores = erroresDiaEspecial(d)
+    if (!fecha) { setError('Elegí la fecha.'); return }
+    if (errores.length) { setError(errores.join(' ')); return }
+    setError('')
+    onRegla(reglaDeDiaEspecial(d))
+    setFecha('')
+  }
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', paddingTop: '14px', borderTop: '1px solid var(--border)' }}>
+      <input aria-label="Fecha del día especial" type="date" value={fecha} onChange={e => setFecha(e.target.value)} style={estiloCampo} />
+      <select aria-label="Tipo de día especial" value={modo} onChange={e => setModo(e.target.value as ModoDiaEspecial)} style={estiloCampo}>
+        {(Object.keys(TEXTO_MODO) as ModoDiaEspecial[]).map(m => <option key={m} value={m}>{TEXTO_MODO[m]}</option>)}
+      </select>
+      {modo === 'cierre_anticipado' && <>
+        <label style={{ fontSize: '14px', color: 'var(--text-muted)' }}>cierre al público <select aria-label="Cierre al público" value={cierre} onChange={e => setCierre(e.target.value)} style={estiloCampo}>{HORAS.slice(6, 30).map(h => <option key={h} value={h}>{h}</option>)}</select></label>
+        <label style={{ fontSize: '14px', color: 'var(--text-muted)' }}>salida del personal <select aria-label="Salida del personal" value={salida} onChange={e => setSalida(e.target.value)} style={estiloCampo}>{HORAS.slice(6, 32).map(h => <option key={h} value={h}>{h}</option>)}</select></label>
+        <label style={{ fontSize: '14px', color: 'var(--text-muted)' }}><input aria-label="Sin francos ese día" type="checkbox" checked={sinFrancos} onChange={e => setSinFrancos(e.target.checked)} /> sin francos</label>
+      </>}
       <Boton onClick={agregar}>Agregar</Boton>
       {error && <p role="alert" style={{ flexBasis: '100%', margin: 0, color: 'var(--danger)', fontSize: '13px' }}>{error}</p>}
     </div>

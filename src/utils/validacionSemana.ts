@@ -14,6 +14,9 @@ export interface ContextoValidacionSemana {
   excepciones: ExcepcionSemanal[]
   maxFrancosDia?: number
   maxFrancosPorDia?: number[]
+  /** AH2-075: días con el local cerrado. */
+  diasCerrados?: number[]
+  cierresAnticipados?: Array<{ dia: number; salida: string }>
   /** AH2-066: supervisores de franco por día (solo para explicar el chequeo previo). */
   supervisoresDeFranco?: number[]
   minimosCajeros?: MinimoFranja[]
@@ -90,6 +93,8 @@ export function validarResultadoSemana(
     excepciones: normalizarExcepciones(ctx.excepciones),
     maxFrancosDia: ctx.maxFrancosDia,
     maxFrancosPorDia: ctx.maxFrancosPorDia,
+    diasCerrados: ctx.diasCerrados,
+    cierresAnticipados: ctx.cierresAnticipados,
     necesidad: ctx.necesidad,
     minimosCajeros: ctx.minimosCajeros,
     cajaAux: resultado.cajaAux,

@@ -47,7 +47,10 @@ export function diagnosticoPrevio(cajeros: Colaborador[], excepciones: Excepcion
 
   // Horarios que se contradicen para una misma persona.
   for (const c of activos) {
-    const ex = de(c)
+    // AH2-075: las reglas acotadas a días (p. ej. cierre anticipado) se miden en su día.
+    // (y el día que ya es su franco no se mide).
+    const franco = (d: number) => de(c).some(e => e.tipo === 'franco_dia' && Number(e.valor) === d && (!e.dias || e.dias.includes(d)))
+    for (const ex of [0, 1, 2, 3, 4, 5, 6].filter(d => !franco(d)).map(d => de(c).filter(e => !e.dias || e.dias.includes(d)))) {
     const noAntes = Math.max(...ex.filter(e => e.tipo === 'no_antes_de').map(e => aMin(e.valor)), -Infinity)
     const noDespues = Math.min(...ex.filter(e => e.tipo === 'no_despues_de').map(e => aMin(e.valor)), Infinity)
     const iniHasta = Math.min(...ex.filter(e => e.tipo === 'inicio_no_despues_de').map(e => aMin(e.valor)), Infinity)
@@ -57,6 +60,7 @@ export function diagnosticoPrevio(cajeros: Colaborador[], excepciones: Excepcion
     }
     if (Number.isFinite(noAntes) && Number.isFinite(iniHasta) && iniHasta < noAntes) {
       motivos.push(`${c.nombre} tiene que entrar antes de las ${hh(iniHasta)} pero no puede entrar antes de las ${hh(noAntes)}. Revisá sus cambios o sus reglas por persona.`)
+    }
     }
   }
   return [...new Set(motivos)]

@@ -317,16 +317,35 @@ export function validarReglasEventual(
 // Validadores para reglas de auxiliares (architecture.md §5.5)
 // Agregado en Prompt 2.
 
+/** AH2-075: días especiales que cambian el horario del local (cerrado / cierre anticipado). */
+export interface HorarioEspecialLocal {
+  cerrados?: readonly number[];
+  cierresAnticipados?: ReadonlyArray<{ dia: number; salida: string }>;
+}
+
+/**
+ * AH2-075: franja (exclusiva) hasta la que se exige supervisión ese día. null = local cerrado (sin apertura ni
+ * supervisión); cierre anticipado = hasta la salida del personal; si no, 22:00 (slot 28, H-A2 de siempre).
+ */
+export function finSupervision(local: HorarioEspecialLocal | undefined, dia: number): number | null {
+  if (local?.cerrados?.includes(dia)) return null;
+  const c = local?.cierresAnticipados?.find(x => x.dia === dia);
+  if (!c) return 28;
+  const [h, m] = c.salida.split(":").map(Number);
+  return Math.min(28, (h - 8) * 2 + Math.floor(m / 30));
+}
+
 /**
  * H-A1: validacion de input previa a Pasada 2.
  * Cada dia debe tener al menos 1 aux presente en 08:00-09:00 (slots 0 y 1).
  * Si hay 0 auxes presentes en 08-09 algun dia, es input invalido.
  */
 export function validarPresenciaAux0809(
-  presencia_aux: Record<string, MatrizPresencia>
+  presencia_aux: Record<string, MatrizPresencia>,
+  local?: HorarioEspecialLocal
 ): RegulaViolada[] {
   const violaciones: RegulaViolada[] = [];
-  const dias: DiaSemana[] = [0, 1, 2, 3, 4, 5, 6];
+  const dias = ([0, 1, 2, 3, 4, 5, 6] as DiaSemana[]).filter(d => finSupervision(local, d) !== null);
 
   for (const dia of dias) {
     let n_presentes_08_09 = 0;
@@ -352,14 +371,17 @@ export function validarPresenciaAux0809(
  * Si algun slot no tiene ningun aux, H-A2 es imposible de cumplir.
  */
 export function validarCobertura0922(
-  presencia_aux: Record<string, MatrizPresencia>
+  presencia_aux: Record<string, MatrizPresencia>,
+  local?: HorarioEspecialLocal
 ): RegulaViolada[] {
   const violaciones: RegulaViolada[] = [];
   const dias: DiaSemana[] = [0, 1, 2, 3, 4, 5, 6];
 
   for (const dia of dias) {
-    // slots 2 a 27 corresponden a 09:00-22:00
-    for (let slot = 2; slot <= 27; slot++) {
+    const fin = finSupervision(local, dia);
+    if (fin === null) continue; // AH2-075: local cerrado
+    // slots 2 a 27 corresponden a 09:00-22:00 (AH2-075: con cierre anticipado, hasta la salida del personal)
+    for (let slot = 2; slot < fin; slot++) {
       let n_presentes = 0;
       for (const matriz of Object.values(presencia_aux)) {
         if (matriz[dia][slot] !== "NO_PRESENTE") n_presentes++;

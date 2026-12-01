@@ -270,6 +270,8 @@ export default function TablaHorarios({ horarios, colaboradores, auxiliares = []
                           const enCaja = cajaFila && jornada && !isFrancoReal ? intervalosCaja(cajaFila[diaIndex]) : null
                           const contenido = !jornada ? '—' : ausente
                             ? <span title={`Ausente: ${jornada.ausencia!.motivo}`}>AUSENTE<span className="block" style={{ fontWeight: 400, fontSize: '11px' }}>{jornada.ausencia!.motivo}</span></span>
+                            : jornada.feriado
+                            ? 'CERRADO'
                             : isFrancoReal
                             ? (tipo === 'EVENTUAL' ? 'Sin caja' : 'FRANCO')
                             : enCaja
