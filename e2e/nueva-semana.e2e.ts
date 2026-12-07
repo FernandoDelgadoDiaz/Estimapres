@@ -457,3 +457,21 @@ test('AH2-075: semana con cierre anticipado y local cerrado', async ({ page }) =
   // La demanda guardada ya tiene el cierre: viernes en 0 y el jueves después de las 18:30 en 0.
   expect(semana.necesidadFranjas.every((f: number[]) => f[4] === 0)).toBe(true)
 })
+
+test('una persona inactiva hoy sigue apareciendo con su nombre en las semanas donde trabajó', async ({ page }) => {
+  await preparar(page)
+  await page.getByRole('button', { name: /Generar horarios automáticamente/ }).click()
+  await expect(page.getByRole('heading', { name: 'Horarios generados' })).toBeVisible()
+  // Se la pone inactiva (p. ej. vacaciones) después de guardar la semana.
+  await page.evaluate(() => {
+    const k = 'cajeros_colaboradores::900'
+    const cs = JSON.parse(localStorage.getItem(k) ?? '[]') as Array<{ nombre: string; activo: boolean }>
+    localStorage.setItem(k, JSON.stringify(cs.map(c => (c.nombre === 'Full A' ? { ...c, activo: false } : c))))
+  })
+  await page.goto('/horarios')
+  await expect(page.getByRole('row').filter({ hasText: 'Full A' })).toBeVisible()
+  const descarga = page.waitForEvent('download')
+  await page.getByRole('button', { name: /Exportar PDF/ }).click()
+  const texto = await textoPDFNode(new Uint8Array(await readFile((await (await descarga).path())!)))
+  expect(texto).toContain('Full A')
+})

@@ -37,9 +37,9 @@ export default function HorariosPage() {
   // AH2-057: panel de ausencias y aviso de la última versión aprobada.
   const [panelAusencia, setPanelAusencia] = useState(false)
   const [aprobada, setAprobada] = useState<SemanaHistorial | null>(null)
-  const { colaboradoresActivos } = useColaboradores()
-  const { auxiliaresActivos } = useAuxiliares()
-  const { eventualesActivos } = useEventuales()
+  const { colaboradores: todosColaboradores } = useColaboradores()
+  const { auxiliares: todosAuxiliares } = useAuxiliares()
+  const { eventuales: todosEventuales } = useEventuales()
   const { agregarCorreccion } = useCorrecciones()
   const { reglas } = useReglas()
 
@@ -52,6 +52,20 @@ export default function HorariosPage() {
     const elegida = seleccionId ? historial.find(s => s.id === seleccionId) : undefined
     return elegida ?? [...historial].sort((a, b) => b.generadoEl.localeCompare(a.generadoEl))[0]
   }, [historial, seleccionId])
+  // Una semana guardada se muestra, valida y exporta con las personas que trabajaron en ella, aunque hoy estén
+  // inactivas (p. ej. de vacaciones): si no, su fila aparecía con el código interno en lugar del nombre.
+  const colaboradoresActivos = useMemo(() => {
+    const enSemana = new Set(ultimaSemana?.horarios.map(h => h.colaboradorId) ?? [])
+    return todosColaboradores.filter(c => c.activo || enSemana.has(c.id))
+  }, [todosColaboradores, ultimaSemana])
+  const auxiliaresActivos = useMemo(() => {
+    const enSemana = new Set(ultimaSemana?.horarios.map(h => h.colaboradorId) ?? [])
+    return todosAuxiliares.filter(a => a.activo || enSemana.has(a.id))
+  }, [todosAuxiliares, ultimaSemana])
+  const eventualesActivos = useMemo(() => {
+    const enSemana = new Set([...(ultimaSemana?.horarios.map(h => h.colaboradorId) ?? []), ...(ultimaSemana?.cajaEventual?.map(e => e.colaboradorId) ?? [])])
+    return todosEventuales.filter(e => e.activo || enSemana.has(e.id))
+  }, [todosEventuales, ultimaSemana])
   const opciones = useMemo(() => ultimaSemana && !semanas.some(s => s.id === ultimaSemana.id) ? [ultimaSemana, ...semanas] : semanas, [semanas, ultimaSemana])
 
   // Incluye AUX y eventuales: sus filas también se muestran y editan acá.
