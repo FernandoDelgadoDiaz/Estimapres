@@ -667,6 +667,21 @@ export function demandaMinimaDeReglas(
 }
 
 /**
+ * AH2-076 · Peso de los mínimos de cajeros de Configuración: una media hora del mínimo que quede sin cubrir cuenta como
+ * PESO_MINIMO_CAJEROS medias horas comunes. No es absoluto: el motor solo lo sacrifica si salva más cobertura en otro lado.
+ */
+export const PESO_MINIMO_CAJEROS = 3
+
+/** Matriz 7×30 de pesos de cobertura a partir de los mínimos (undefined si no hay mínimos). */
+export function pesoCoberturaDeMinimos(minimos: MinimoFranja[], peso = PESO_MINIMO_CAJEROS): number[][] | undefined {
+  if (!minimos.length || peso <= 1) return undefined
+  const m = Array.from({ length: 7 }, () => Array(30).fill(1))
+  for (const x of minimos) for (const d of x.dia >= 0 ? [x.dia] : [0, 1, 2, 3, 4, 5, 6])
+    for (let s = Math.max(0, x.slotDesde); s < Math.min(30, x.slotHasta); s++) m[d][s] = Math.max(m[d][s], peso)
+  return m
+}
+
+/**
  * Tope de francos por día según reglas del local (default 2 en el algoritmo si
  * no hay regla). Es una regla operativa, no laboral: el supervisor puede
  * subirla o bajarla según su dotación. Si hay varias, gana la más restrictiva.

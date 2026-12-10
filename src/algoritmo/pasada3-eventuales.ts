@@ -66,7 +66,7 @@ export function ejecutarPasada3(
     }
     // Priorizar slots con mayor deficit, ponderado por los criterios de
     // cobertura aprendidos del supervisor (pesos_franja).
-    const peso = (s: SlotIdx) => input.pesos_franja?.[s] ?? 1;
+    const peso = (s: SlotIdx) => (input.pesos_franja?.[s] ?? 1) * (input.peso_cobertura?.[dia]?.[s] ?? 1);
     slots_con_deficit.sort((a, b) => b.deficit * peso(b.slot) - a.deficit * peso(a.slot));
 
     for (const { slot } of slots_con_deficit) {

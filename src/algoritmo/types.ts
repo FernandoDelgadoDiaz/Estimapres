@@ -87,6 +87,11 @@ export interface InputAlgoritmo extends PoliticaRecursos, EntradaCondiciones {
    * PART su objetivo menos una jornada promedio (objetivo ÷ 6).
    */
   dias_cerrados?: number[];
+  /**
+   * AH2-076: peso de la cobertura por día y franja (7×30 enteros ≥ 1; por defecto 1). Una media hora faltante con
+   * peso 3 cuenta como 3 medias horas comunes. Hoy lo usan los mínimos de cajeros de Configuración.
+   */
+  peso_cobertura?: number[][];
   /** AH2-075: cierre anticipado: supervisión exigida solo hasta la salida del personal («HH:MM»). */
   cierres_anticipados?: Array<{ dia: number; salida: string }>;
   demanda: MatrizDemanda;

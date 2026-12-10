@@ -113,6 +113,9 @@ export const PRESUPUESTO_MULTI_ARRANQUE_MS = 20_000
 const EPS = 1e-9
 
 const suma = (m: number[][]) => m.flat().reduce((a, b) => a + b, 0) / 2
+/** AH2-076: horas faltantes con el peso de cada día y franja (sin pesos = horas faltantes). */
+export const faltantePonderado = (deficit: number[][], peso?: number[][]) =>
+  deficit.reduce((t, row, d) => t + row.reduce((u, n, s) => u + n * (peso?.[d]?.[s] ?? 1), 0), 0) / 2
 const slots = (sem: Jornada[] | undefined) => (sem ?? []).reduce((n, j) => n + j.bloques.reduce((m, b) => m + b.slot_fin - b.slot_inicio, 0), 0)
 const semanas = (r: ResultadoSemanal): Record<string, Jornada[]> => ({ ...r.jornadas_full, ...r.jornadas_part })
 const claveViolacion = (v: { codigo: string; colaboradorId?: string; dia?: number; franja?: string }) => `${v.codigo}|${v.colaboradorId ?? ''}|${v.dia ?? ''}|${v.franja ?? ''}`
@@ -151,7 +154,7 @@ export function generarConMultiArranque(e: EntradaMultiArranque): SalidaMultiArr
   if (!prefs || !Object.keys(prefs).length) return generarConMultiArranqueBase(e)
   const con = generarConMultiArranqueBase(e)
   const sin = generarConMultiArranqueBase({ ...e, input: { ...e.input, preferencias_turno: undefined } })
-  const faltante = (x: SalidaMultiArranque) => x.resultadoV2.metricas.deficit_por_slot.flat().reduce((a, b) => a + b, 0) / 2
+  const faltante = (x: SalidaMultiArranque) => faltantePonderado(x.resultadoV2.metricas.deficit_por_slot, e.input.peso_cobertura)
   if (!e.continuidad) return faltante(con) <= faltante(sin) ? con : sin
   const semillas = semillasDeSemana(e.continuidad.semanaAnterior, asignarIdentidadesV2([...e.cajeros, ...e.auxiliares, ...e.eventuales]).v2PorUi)
   const cambios = (x: SalidaMultiArranque) => cambiosDeTurno(semanas(x.resultadoV2), semillas)
@@ -248,14 +251,19 @@ function generarConMultiArranqueBase(e: EntradaMultiArranque): SalidaMultiArranq
 
   const elegibles = candidatos.filter(c => c.elegible)
   let elegido = candidatos[0]
+  // AH2-076: con pesos de cobertura (mínimos de cajeros), gana el que menos faltante PONDERADO deja.
+  const peso = base.peso_cobertura
+  const fp = (c: CandidatoMultiArranque) => faltantePonderado(resultados.get(c.estrategia)!.metricas.deficit_por_slot, peso)
   for (const c of elegibles) {
-    if (c.coberturaPct > elegido.coberturaPct + EPS) elegido = c
+    if (peso) {
+      if (fp(c) < fp(elegido) - EPS || (Math.abs(fp(c) - fp(elegido)) <= EPS && c.sobrantesHoras < elegido.sobrantesHoras - EPS)) elegido = c
+    } else if (c.coberturaPct > elegido.coberturaPct + EPS) elegido = c
     else if (Math.abs(c.coberturaPct - elegido.coberturaPct) <= EPS && c.sobrantesHoras < elegido.sobrantesHoras - EPS) elegido = c
   }
   // AH2-063: dentro del mes, el que menos cambia para los cajeros sin superar el faltante del mejor + margen.
   if (cambiosVsAnterior && e.continuidad) {
     const ordenados = [elegido, ...elegibles.filter(c => c !== elegido)]
-    elegido = elegirConContinuidad(ordenados, c => c.faltantesHoras, c => cambiosVsAnterior!(resultados.get(c.estrategia)!), e.continuidad.margenHoras)
+    elegido = elegirConContinuidad(ordenados, c => (peso ? fp(c) : c.faltantesHoras), c => cambiosVsAnterior!(resultados.get(c.estrategia)!), e.continuidad.margenHoras)
   }
   const final = resultados.get(elegido.estrategia)!
   const resultadoV2: ResultadoSemanal = {
