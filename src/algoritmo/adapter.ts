@@ -179,6 +179,8 @@ export interface OpcionesGeneracion extends PoliticaRecursos, EntradaCondiciones
   cajerosFinHoraLimite?: string
   /** AH2-075: días de la semana (0..6) con el local cerrado. */
   diasCerrados?: number[]
+  /** AH2-076: peso de la cobertura por día y franja (7×30). */
+  pesoCobertura?: number[][]
   /** AH2-075: días con cierre anticipado y la salida del personal. */
   cierresAnticipados?: Array<{ dia: number; salida: string }>
   preferenciasPorNombre?: Record<string, Partial<SesgoTurno>>;
@@ -317,6 +319,7 @@ export function convertirInputAV2(
       .map(n => colaboradores.find(c => c.nombre === n && (c.rol === 'FULL' || c.rol === 'PART'))?.id).filter((x): x is string => !!x))] } : {}),
     eventuales_caja_hora_limite: opciones?.eventualesCajaHoraLimite,
     cajeros_fin_hora_limite: finCajeros,
+    ...(opciones?.pesoCobertura ? { peso_cobertura: opciones.pesoCobertura.map(r => r.map(n => Math.max(1, Math.round(n)))) } : {}),
     ...(opciones?.diasCerrados?.length ? { dias_cerrados: [...new Set(opciones.diasCerrados)].sort((a, b) => a - b) } : {}),
     ...(opciones?.cierresAnticipados?.length ? { cierres_anticipados: opciones.cierresAnticipados.map(c => ({ dia: c.dia, salida: c.salida })) } : {}),
     excepciones: [...excepciones, ...excepcionesFinCajeros],

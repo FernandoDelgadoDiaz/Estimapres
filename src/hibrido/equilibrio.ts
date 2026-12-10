@@ -40,7 +40,8 @@ export function medirEquilibrio(input:InputAlgoritmo,faltantes:number[][]){
   const falta=faltantes[d].reduce((a,b)=>a+b,0)
   for(let s=0;s<input.demanda[d].length;s++){
    const x=faltantes[d][s],w=input.pesos_franja?.[s]??1
-   total+=x;ponderado+=x*w
+   // AH2-076: la cobertura se cuenta con el peso de cada día y franja (mínimos de cajeros): igual en A, B y la selección.
+   total+=x*(input.peso_cobertura?.[d]?.[s]??1);ponderado+=x*w
    if(mascara[d][s]){faltantesPicos+=x;costePicos+=x*input.demanda[d][s]*n*w}
   }
   return {dia:d,demandaHoras:n/2,faltantesHoras:falta/2,coberturaPct:n?100*(n-falta)/n:100,diaPico:diasPico[d]}

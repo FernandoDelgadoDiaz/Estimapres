@@ -144,13 +144,14 @@ export function ejecutarPasada2(input: InputAlgoritmo, resultado_pasada1: Result
  */
 export function sentarAuxEnDeficit(input: InputAlgoritmo, asignacion_aux: Record<string, AsignacionAux[][]>, deficit_actual: number[][], supervisor_designado: Record<number, string>): void {
   const slotMaxCaja = (input.sin_aux_cierre ?? true) ? 27 : 28;
-  const peso = (s: SlotIdx) => input.pesos_franja?.[s] ?? 1;
+  const pesoDia = (dia: number, s: SlotIdx) => (input.pesos_franja?.[s] ?? 1) * (input.peso_cobertura?.[dia]?.[s] ?? 1);
   // Con tope de tramos, el orden por déficit puede dejar tramos sueltos que luego se unen: un AUX que pareció
   // en su tope en un slot puede no estarlo al final. Se repasa el día con el estado final hasta que no cambie.
   for (const dia of DIAS) for (let vuelta = 0, cambio = true; cambio && vuelta < (input.max_bloques_caja_aux_dia !== undefined ? 4 : 1); vuelta++) {
     cambio = false;
     const slots: SlotIdx[] = [];
     for (let slot = 2; slot <= slotMaxCaja; slot++) if (deficit_actual[dia][slot] > 0) slots.push(slot);
+    const peso = (s: SlotIdx) => pesoDia(dia, s);
     slots.sort((a, b) => deficit_actual[dia][b] * peso(b) - deficit_actual[dia][a] * peso(a) || a - b);
 
     for (const slot of slots) {

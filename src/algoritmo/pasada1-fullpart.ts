@@ -192,7 +192,7 @@ export function ejecutarPasada1(input: InputAlgoritmo, reoptimizar = true): Resu
       // la demanda residual que dejan todos los demás.
       if (previa) quitarSemana(previa, cobertura, francos_full, francos_part, es_full);
 
-      const pre = prefijosUtilidad(demanda, cobertura, pesosEfectivos);
+      const pre = prefijosUtilidad(demanda, cobertura, pesosEfectivos, input.peso_cobertura);
       const contrato = contratoPart(input, colab.id);
       const nueva = es_full
         ? optimizarSemanaFull(colab, pre, francos_full, francos_part, excepciones, sesgo, capPara(colab.id), aperturaSoloAux, francoMedioCorridos, input.inicio_minimo_lunes_por_colaborador?.[colab.id] ?? 0, cerrados)
@@ -347,7 +347,8 @@ function reforzarApertura(pesos?: number[]): number[] {
 function prefijosUtilidad(
   demanda: number[][],
   cobertura: number[][],
-  pesos?: number[]
+  pesos?: number[],
+  pesoCobertura?: number[][]
 ): number[][] {
   const pre: number[][] = [];
   for (let d = 0; d < 7; d++) {
@@ -355,7 +356,7 @@ function prefijosUtilidad(
     fila[0] = 0;
     for (let s = 0; s < 30; s++) {
       const x = demanda[d][s] - cobertura[d][s];
-      const peso = pesos?.[s] ?? 1;
+      const peso = (pesos?.[s] ?? 1) * (pesoCobertura?.[d]?.[s] ?? 1);
       const g = x >= 1 ? peso * (2 * x - 1) : PESO_SUPERAVIT * (2 * x - 1);
       fila[s + 1] = fila[s] + g;
     }

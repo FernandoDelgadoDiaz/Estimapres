@@ -62,7 +62,8 @@ export function reglasDeTurno(excepciones: ExcepcionSemanal[], id: string, nombr
   for (const e of excepciones) {
     if (e.colaboradorId ? e.colaboradorId !== id : e.colaboradorNombre !== nombre) continue
     if (e.tipo === 'cortadas_semana') cortadas = e.valor === 'max' ? 'max' : Number(e.valor)
-    else if (e.tipo === 'mananas_min') mananas = Number(e.valor)
+    // AH2-076: si hay varias (pedido de turno, equidad de mañanas), rige la menor.
+    else if (e.tipo === 'mananas_min') mananas = Math.min(mananas, Number(e.valor))
   }
   return { cortadas, mananas }
 }

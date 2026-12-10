@@ -14,6 +14,7 @@ import { francosFijosPorDia, necesidadPorDia, supervisoresDeFrancoPorDia, topesF
 import { useAsignacion } from '../hooks/useAsignacion'
 import { useReglas } from '../hooks/useReglas'
 import { apoyoDeHibrido } from '../contingencias/semana'
+import { mananasPorEquidad } from '../utils/equidadMananas'
 import { aplicarDemandaDiasEspeciales, avisosApoyoDiasEspeciales, diasEspecialesDeSemana, excepcionesDiasEspeciales, francosForzadosDiasEspeciales, marcarFeriados, topesFrancosDiasEspeciales } from '../utils/diasEspeciales'
 import { DetalleBusqueda } from '../components/resultado/DetalleBusqueda'
 import { aportesCobertura } from '../utils/aportesCobertura'
@@ -35,6 +36,7 @@ import { registroGeneracion } from '../utils/generacionMultiArranque'
 import {
   reglasAExcepciones,
   demandaMinimaDeReglas,
+  pesoCoberturaDeMinimos,
   capFrancosDeReglas,
   configOperativaDeReglas,
   resolucionOperativaDeReglas,
@@ -337,7 +339,9 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
     // Capacidad 1: reglas configuradas → excepciones + demanda mínima + tope de francos
     const excepcionesBase = [...excepciones, ...reglasAExcepciones(reglas, fechaLunes, Object.fromEntries(cajerosActivos.map(c => [c.nombre, c.tipo])))]
     const excepcionesTotales = [...excepcionesBase, ...excepcionesDiasEspeciales(esp, cajerosActivos.map(c => c.nombre)),
-      ...francosForzadosDiasEspeciales(esp, cajerosActivos, normalizarExcepciones(excepcionesBase))]
+      ...francosForzadosDiasEspeciales(esp, cajerosActivos, normalizarExcepciones(excepcionesBase)),
+      // AH2-076: mañanas por equidad (solo FULL, obligatoria solo tras 2 semanas seguidas sin mañana).
+      ...mananasPorEquidad(cajerosActivos, historial, fechaLunes)]
     const operativa = operativaSemana ?? configOperativaDeReglas(reglas, fechaLunes)
     // AH2-066: francos parejos en la semana contando a los supervisores (tope por día: configurado o según dotación).
     const topesFrancos = topesFrancosPorDia({
@@ -357,6 +361,8 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
     const opciones = {
       preferenciasPorNombre: sesgosGeneracion, // No aprender de simulaciones si se importó el domingo operativo
       demandaMinima: demandaMinimaDeReglas(reglas, fechaLunes),
+      // AH2-076: los mínimos de cajeros pesan más que una media hora común.
+      pesoCobertura: pesoCoberturaDeMinimos(demandaMinimaDeReglas(reglas, fechaLunes)),
       maxFrancosDia: Math.max(...topesFrancos.cajerosPorDia, 1),
       maxFrancosPorDia: topesFrancos.cajerosPorDia,
       // AH2-070: domingos parejos como criterio del motor (después de la cobertura).
