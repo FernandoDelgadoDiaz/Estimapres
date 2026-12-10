@@ -215,6 +215,17 @@ export function filasPresenciaApoyo(
   return filas
 }
 
+/**
+ * Necesidad de una celda del cuadro «Cobertura por franja». Es la de la POM (como en pantalla): un mínimo de cajeros de
+ * Configuración por encima de la POM se ve como cajas de más, no como si la POM lo hubiera pedido.
+ */
+export function necesidadCeldaPDF(asignadas: number, f: number, d: number, necesidadFranjas?: number[][],
+  metricas?: { faltantes: number[][]; sobrantes: number[][] }, faltantesGuardados?: number[][]): number {
+  return necesidadFranjas?.[f]?.[d] ?? (metricas
+    ? asignadas + (metricas.faltantes[f]?.[d] ?? 0) - (metricas.sobrantes[f]?.[d] ?? 0)
+    : asignadas + (faltantesGuardados?.[f]?.[d] ?? 0))
+}
+
 export function generarPDF(
   resultado: ResultadoAsignacion,
   colaboradores: Colaborador[],
@@ -376,10 +387,7 @@ export function generarPDF(
       head: [['Horario', ...dias]],
       body: HORAS_FRANJAS.map((hora, f) => [hora, ...dias.map((_, d) => {
         const asignadas = cobertura[f]?.[d] ?? 0
-        const requeridas = metricas
-          ? asignadas + (metricas.faltantes[f]?.[d] ?? 0) - (metricas.sobrantes[f]?.[d] ?? 0)
-          : meta.necesidadFranjas?.[f]?.[d] ?? asignadas + (resultado.faltantesFranjas[f]?.[d] ?? 0)
-        return `${asignadas}/${requeridas}`
+        return `${asignadas}/${necesidadCeldaPDF(asignadas, f, d, meta.necesidadFranjas, metricas, resultado.faltantesFranjas)}`
       })]),
       styles: { cellPadding: { top: 0.55, bottom: 0.55, left: 0.7, right: 0.7 }, fontSize: 8, halign: 'center' },
       didParseCell: ({ cell, column, section }) => {
