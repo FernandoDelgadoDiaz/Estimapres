@@ -215,6 +215,17 @@ export function filasPresenciaApoyo(
   return filas
 }
 
+/**
+ * Necesidad de una celda del cuadro «Cobertura por franja». Es la de la POM (como en pantalla): un mínimo de cajeros de
+ * Configuración por encima de la POM se ve como cajas de más, no como si la POM lo hubiera pedido.
+ */
+export function necesidadCeldaPDF(asignadas: number, f: number, d: number, necesidadFranjas?: number[][],
+  metricas?: { faltantes: number[][]; sobrantes: number[][] }, faltantesGuardados?: number[][]): number {
+  return necesidadFranjas?.[f]?.[d] ?? (metricas
+    ? asignadas + (metricas.faltantes[f]?.[d] ?? 0) - (metricas.sobrantes[f]?.[d] ?? 0)
+    : asignadas + (faltantesGuardados?.[f]?.[d] ?? 0))
+}
+
 export function generarPDF(
   resultado: ResultadoAsignacion,
   colaboradores: Colaborador[],
@@ -372,19 +383,22 @@ export function generarPDF(
   if (cobertura.length > 0) {
     doc.addPage()
     const demandaConocida = !!(metricas || meta.necesidadFranjas)
+    const necesidad = HORAS_FRANJAS.map((_, f) => dias.map((_, d) =>
+      necesidadCeldaPDF(cobertura[f]?.[d] ?? 0, f, d, meta.necesidadFranjas, metricas, resultado.faltantesFranjas)))
+    // Hora pico de cada día: la franja de mayor necesidad (mismo criterio que la pantalla), con recuadro.
+    const picoDia = dias.map((_, d) => Math.max(0, ...necesidad.map(row => row[d] ?? 0)))
     tabla('Cobertura por franja', {
       head: [['Horario', ...dias]],
-      body: HORAS_FRANJAS.map((hora, f) => [hora, ...dias.map((_, d) => {
-        const asignadas = cobertura[f]?.[d] ?? 0
-        const requeridas = metricas
-          ? asignadas + (metricas.faltantes[f]?.[d] ?? 0) - (metricas.sobrantes[f]?.[d] ?? 0)
-          : meta.necesidadFranjas?.[f]?.[d] ?? asignadas + (resultado.faltantesFranjas[f]?.[d] ?? 0)
-        return `${asignadas}/${requeridas}`
-      })]),
+      body: HORAS_FRANJAS.map((hora, f) => [hora, ...dias.map((_, d) => `${cobertura[f]?.[d] ?? 0}/${necesidad[f][d]}`)]),
       styles: { cellPadding: { top: 0.55, bottom: 0.55, left: 0.7, right: 0.7 }, fontSize: 8, halign: 'center' },
       didParseCell: ({ cell, column, section }) => {
         if (section !== 'body' || column.index === 0) return
         const [asignadas, requeridas] = String(cell.raw).split('/').map(Number)
+        if (requeridas > 0 && requeridas === picoDia[column.index - 1]) {
+          cell.styles.lineWidth = 0.6
+          cell.styles.lineColor = [17, 24, 39]
+          cell.styles.fontStyle = 'bold'
+        }
         if (asignadas < requeridas) {
           cell.styles.textColor = [146, 32, 28]
           cell.styles.fontStyle = 'bold'
@@ -392,7 +406,7 @@ export function generarPDF(
           cell.styles.textColor = [121, 84, 14]
         }
       },
-    }, demandaConocida ? 'Cajas asignadas / necesarias por media hora.' : 'Cajas asignadas / referencia calculada a partir de los faltantes guardados.')
+    }, demandaConocida ? 'Cajas asignadas / necesarias por media hora. Recuadro: hora pico del día.' : 'Cajas asignadas / referencia calculada a partir de los faltantes guardados. Recuadro: hora pico del día.')
   }
 
   // Desde acá (validación y alertas, textos largos) vuelve el interlineado general.

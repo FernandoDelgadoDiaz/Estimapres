@@ -530,6 +530,8 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
       marcaNoGuardado: semanaGuardadaId ? undefined : modoPrueba ? 'PRUEBA NO GUARDADA' : 'BORRADOR NO GUARDADO',
       fechas: ctxValidacion?.fechas,
       version: historial.find(s => s.id === semanaGuardadaId)?.version,
+      // Necesidad de la POM de la semana (la misma que muestra la pantalla).
+      necesidadFranjas: ctxValidacion?.necesidad.map(f => [...f.necesidad]),
       validacion: validacion ?? undefined,
       estado: validacion ? estadoValidacion(validacion) : undefined,
       // Presencia registrada de la semana (patrón + excepciones por fecha), la misma que se guarda.

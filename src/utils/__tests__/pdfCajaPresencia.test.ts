@@ -219,3 +219,16 @@ describe('PDF operativo — documento', () => {
     expect(paginas.join(' ')).not.toContain('OP_APERTURA_COMPOSICION')
   })
 })
+
+describe('PDF · cobertura contra la necesidad de la POM', () => {
+  it('un mínimo de cajeros por encima de la POM se ve como cajas de más (igual que en pantalla), no como necesidad', async () => {
+    const { necesidadCeldaPDF } = await import('../exportPDF')
+    // Domingo 19:30: POM 6, asignadas 7 (mínimo de 7). La validación mide contra 7 (sin faltantes ni sobrantes).
+    const pom = [[6]]
+    const metricas = { faltantes: [[0]], sobrantes: [[0]] }
+    expect(necesidadCeldaPDF(7, 0, 0, pom, metricas)).toBe(6)
+    // Sin necesidad guardada: se reconstruye desde la validación, como antes.
+    expect(necesidadCeldaPDF(7, 0, 0, undefined, metricas)).toBe(7)
+    expect(necesidadCeldaPDF(5, 0, 0, undefined, undefined, [[1]])).toBe(6)
+  })
+})
