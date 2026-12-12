@@ -8,8 +8,10 @@ import {semillasDeSemana} from '../utils/continuidad'
 import {transporteHttpPiloto} from './transporteHttpPiloto'
 import {politicaLaboratorioV1} from './politica'
 
+/** 'ah2-hibrido-091-v1': semanas generadas antes de AH2-077 (solo 091). 'ah2-hibrido-v1': cualquier sucursal. */
+export type AlgoritmoHibrido='ah2-hibrido-091-v1'|'ah2-hibrido-v1'
 export interface RegistroHibrido {
- version:1; algoritmo:'ah2-hibrido-091-v1'; origen:'A'|'B'; estadoB:string; hashEntrada:string|null
+ version:1; algoritmo:AlgoritmoHibrido; origen:'A'|'B'; estadoB:string; hashEntrada:string|null
  /** Snapshot acotado a la semana, sin JWT ni usuario Auth. Revalida ediciones y reexportación. */
  entrada:InputAlgoritmo; uiPorMotor:Record<string,string>
  minimosCajeros?:EntradaMultiArranque['contexto']['minimosCajeros']
@@ -28,13 +30,14 @@ export function resumirBusquedaB(est:import('./contrato').EstadisticasModeloB|nu
 }
 export interface EntradaIntegrada {entrada:EntradaMultiArranque;servicio:string;token:string}
 export async function generarSemanaIntegrada(e:EntradaIntegrada,onProgreso?:(p:EventoProgreso)=>void,signal?:AbortSignal):Promise<ResultadoAsignacion> {
- if(e.entrada.input.sucursal_id!=='091')throw new Error('Sucursal no habilitada para el motor híbrido.')
- if(Object.keys(e.entrada.input.disponibilidad_eventual).length&&!e.entrada.input.disponibilidad_caja_eventual)throw new Error('Falta la disponibilidad de caja EVENTUAL acreditada en la configuración privada.')
+ const sucursal=e.entrada.input.sucursal_id
+ if(!sucursal)throw new Error('Falta la sucursal de la generación.')
+ if(Object.keys(e.entrada.input.disponibilidad_eventual).length&&!e.entrada.input.disponibilidad_caja_eventual)throw new Error('Falta la disponibilidad de caja de los EVENTUALES. Cargala en Configuración → Configuración del motor («Disponibilidad de caja de un EVENTUAL»), o generá con el motor anterior.')
  if(signal?.aborted)throw new DOMException('Generación cancelada','AbortError')
  const input=politicaLaboratorioV1({...e.entrada.input,equilibrio_semanal_version:2})
  // AH2-063: continuidad dentro del mes (semillas en ids del motor; las mismas identidades que usa la conversión).
  const continuidad=e.entrada.continuidad?{semillas:semillasDeSemana(e.entrada.continuidad.semanaAnterior,asignarIdentidadesV2([...e.entrada.cajeros,...e.entrada.auxiliares,...e.entrada.eventuales]).v2PorUi),margenHoras:e.entrada.continuidad.margenHoras}:undefined
- const salida=await generarPropuestaHibrida(input,{id:crypto.randomUUID(),sucursal:'091',timeoutMs:150000,continuidad,
+ const salida=await generarPropuestaHibrida(input,{id:crypto.randomUUID(),sucursal,timeoutMs:150000,continuidad,
   parametros:{segundos:120,modo:'global',semilla:20261119},transporte:transporteHttpPiloto(e.servicio,async()=>e.token,signal),onProgreso})
  if(signal?.aborted)throw new DOMException('Generación cancelada','AbortError')
  // AH2-062: sin propuesta válida se explica por qué, con nombres y sin códigos.
@@ -49,7 +52,7 @@ export async function generarSemanaIntegrada(e:EntradaIntegrada,onProgreso?:(p:E
  // la misma para A y B. Sin esto el PDF mostraba «Cobertura al generar: 0.0 %».
  if(typeof salida.coberturaPomPct==='number')resultado.porcentajeCobertura=salida.coberturaPomPct
  const ids=asignarIdentidadesV2([...cajeros,...auxiliares,...eventuales])
- resultado.hibrido={version:1,algoritmo:'ah2-hibrido-091-v1',origen:salida.origen,estadoB:salida.estadoB,hashEntrada:salida.hashEntrada,
+ resultado.hibrido={version:1,algoritmo:'ah2-hibrido-v1',origen:salida.origen,estadoB:salida.estadoB,hashEntrada:salida.hashEntrada,
   entrada:input,minimosCajeros:structuredClone(e.entrada.contexto.minimosCajeros??[]),busquedaB:resumirBusquedaB(salida.estadisticasB,salida.fasesB),uiPorMotor:Object.fromEntries([...ids.uiPorV2].map(([k,p])=>[k,p.id]))}
  resultado.alertas.push(salida.origen==='B'?'Motor híbrido: se eligió una propuesta mejor validada.':salida.motivoSeleccion?.startsWith('Continuidad')?`Motor híbrido: ${salida.motivoSeleccion}`:`Motor híbrido: se conserva A como respaldo validado (${salida.estadoB}).`)
  return resultado

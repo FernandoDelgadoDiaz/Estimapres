@@ -1,4 +1,4 @@
-import {configuracionAutenticada,semanasParaAprender,usaHibrido} from '../hibrido/integracion'
+import {configuracionAutenticada,HibridoNoHabilitado,hibridoEnPantalla,semanasParaAprender} from '../hibrido/integracion'
 import {topesVigentes,type EdicionTopes} from '../hibrido/topesContrato'
 import { ReglasPorPersona, useConfiguracionMotor } from '../components/configuracion/MotorSucursal'
 import {FIN_CAJEROS_POR_DEFECTO,type OpcionesGeneracion} from '../algoritmo/adapter'
@@ -202,7 +202,9 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
   )
 
   const sucursal = getSucursalActual()
-  const hibridoDisponible=usaHibrido(sucursal)
+  // AH2-077: si el servicio no atiende esta cuenta o sucursal, se genera con el motor anterior (aviso abajo).
+  const [hibridoRechazado,setHibridoRechazado]=useState('')
+  const hibridoDisponible=hibridoEnPantalla(sucursal,!!hibridoRechazado)
   const cajerosDomingo = colaboradoresActivos.filter(c => c.tipo === 'FULL' || c.tipo === 'PART')
   // AH2-046: el domingo anterior sale del horario guardado de la semana previa (sin carga manual).
   const antecedenteDomingo = useMemo(
@@ -315,7 +317,7 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
     if(!hibridoDisponible)return
     const ctrl=new AbortController()
     setErrorConfigHibrida('')
-    void configuracionAutenticada(sucursal,ctrl.signal,undefined,esLunesISO(lunesSemana)?lunesSemana:undefined).then(c=>{if(!ctrl.signal.aborted){setConfigHibrida(c.opciones);setFuenteConfigHibrida(c.fuente)}}).catch((e:unknown)=>{if(!ctrl.signal.aborted)setErrorConfigHibrida(e instanceof Error&&/conflictos/.test(e.message)?e.message:'No se pudo cargar la configuración del motor híbrido. Podés usar el motor anterior.')})
+    void configuracionAutenticada(sucursal,ctrl.signal,undefined,esLunesISO(lunesSemana)?lunesSemana:undefined).then(c=>{if(!ctrl.signal.aborted){setConfigHibrida(c.opciones);setFuenteConfigHibrida(c.fuente)}}).catch((e:unknown)=>{if(ctrl.signal.aborted)return;if(e instanceof HibridoNoHabilitado){setHibridoRechazado(e.message);return}setErrorConfigHibrida(e instanceof Error&&/conflictos/.test(e.message)?e.message:'No se pudo cargar la configuración del motor híbrido. Podés usar el motor anterior.')})
     return()=>ctrl.abort()
   },[hibridoDisponible,sucursal,autorSesion,lunesSemana,versionConfig])
   useLayoutEffect(()=>{cancelarGeneracion()},[cancelarGeneracion,motorAnterior,topesHibridos])
@@ -461,7 +463,7 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
       }
       setSemanaGuardadaId(guardar(res))
       setPaso('resultado')
-    }, {anterior:motorAnterior,topes:topesHibridos,base:{cajeros:cajerosActivos,auxiliares:auxiliaresActivos,eventuales:eventualesActivos,reglas}}, continuidadSemana)
+    }, {anterior:motorAnterior||!hibridoDisponible,topes:topesHibridos,base:{cajeros:cajerosActivos,auxiliares:auxiliaresActivos,eventuales:eventualesActivos,reglas}}, continuidadSemana)
   }
 
   // Capacidad 3: edición manual del resultado + registro de la corrección
@@ -1080,6 +1082,7 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
                 ⚠ No se encontró la tabla de necesidad de cajas en el PDF. Verificá que el archivo sea correcto.
               </p>
             )}
+            {hibridoRechazado && <p className="nota" role="status" data-testid="hibrido-no-habilitado">Esta sucursal se genera con el motor anterior: {hibridoRechazado}</p>}
             <details style={{ marginTop: '24px' }}>
               <summary style={{ cursor: 'pointer', color: 'var(--text-muted)', fontSize: '14px' }}>Opciones de esta generación</summary>
               <div style={{ display: 'grid', gap: '16px', marginTop: '12px' }}>
