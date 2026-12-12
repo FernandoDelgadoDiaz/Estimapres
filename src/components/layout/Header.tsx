@@ -1,10 +1,11 @@
 import { cerrarSesion } from '../../lib/supabase'
-import { getSucursalActual, setSucursalActual } from '../../utils/sucursal'
+import { getSucursalActual, setSucursalActual, sucursalFija } from '../../utils/sucursal'
 
 const HOY = () => { const t = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }); return t.charAt(0).toUpperCase() + t.slice(1) }
 
 export default function Header() {
   const sucursal = getSucursalActual()
+  const fija = !!sucursalFija()
 
   const handleCerrarSesion = () => {
     const ok = confirm(
@@ -40,7 +41,9 @@ export default function Header() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
         <p style={{ margin: 0, fontSize: '14px', color: 'var(--text-muted)' }}>{HOY()}</p>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <button onClick={handleCambiarSucursal} title="Cambiar de sucursal" style={boton}>
+          <button onClick={fija ? undefined : handleCambiarSucursal} disabled={fija}
+            title={fija ? 'Esta cuenta trabaja solo con su sucursal' : 'Cambiar de sucursal'}
+            style={fija ? { ...boton, cursor: 'default' } : boton}>
             Sucursal {sucursal}
           </button>
           <button onClick={handleCerrarSesion} title="Cerrar sesión en este dispositivo" style={{ ...boton, color: 'var(--text-muted)' }}>
