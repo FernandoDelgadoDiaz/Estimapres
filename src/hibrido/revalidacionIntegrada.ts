@@ -11,7 +11,9 @@ import type {ResultadoValidacion,Violacion} from '../algoritmo/validadorIndepend
 export function revalidarIntegrado(r:ResultadoAsignacion,ctx:ContextoValidacionSemana):ResultadoValidacion {
  const snap=r.hibrido!
  try {
-  if(snap.version!==1||snap.algoritmo!=='ah2-hibrido-091-v1'||snap.entrada.sucursal_id!=='091')throw new Error('Snapshot híbrido no reconocido.')
+  // AH2-077: las semanas anteriores (ah2-hibrido-091-v1) solo pueden ser de la 091; las nuevas, de su propia sucursal.
+  const reconocido=snap.version===1&&(snap.algoritmo==='ah2-hibrido-091-v1'?snap.entrada.sucursal_id==='091':snap.algoritmo==='ah2-hibrido-v1'&&!!snap.entrada.sucursal_id)
+  if(!reconocido)throw new Error('Snapshot híbrido no reconocido.')
   if(Object.keys(snap.entrada.disponibilidad_eventual).length&&!snap.entrada.disponibilidad_caja_eventual)throw new Error('Falta la acreditación de caja EVENTUAL.')
   const {input}=compilarDisponibilidadCaja(compilarCondiciones(snap.entrada).input)
   const known=new Set(Object.values(snap.uiPorMotor))

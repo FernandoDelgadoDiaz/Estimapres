@@ -3,7 +3,7 @@ import {canonico} from './contrato'
 /** Integración en Nueva semana. La ruta anterior queda intacta y se elige antes de acceder al servicio. */
 import {supabase} from '../lib/supabase'
 import {pedirSesionPiloto} from './transporteHttpPiloto'
-import {getSucursalActual} from '../utils/sucursal'
+import {getSucursalActual,SUCURSAL_POR_DEFECTO} from '../utils/sucursal'
 import type {OpcionesGeneracion} from '../algoritmo/adapter'
 import type {EdicionTopes} from './topesContrato'
 import {editarTopes} from './topesContrato'
@@ -29,8 +29,19 @@ export const semanasParaAprender = <T extends { generadoEl: string; fechaLunes: 
 export function configHibrido():ConfigDespliegueHibrido {
  return {habilitado:import.meta.env.VITE_AH2_HIBRIDO_091==='true',servicio:import.meta.env.VITE_AH2_OPTIMIZER_URL??''}
 }
+/** AH2-077: cualquier sucursal con código válido; el servicio decide qué cuentas y sucursales atiende. */
+export const CODIGO_SUCURSAL=/^[A-Za-z0-9_-]{1,32}$/
 export function usaHibrido(sucursal:string,anterior=false,cfg=configHibrido()) {
- return sucursal==='091'&&!anterior&&cfg.habilitado&&/^https:\/\//.test(cfg.servicio)
+ return CODIGO_SUCURSAL.test(sucursal)&&!anterior&&cfg.habilitado&&/^https:\/\//.test(cfg.servicio)
+}
+/** AH2-077: el servicio no atiende esta cuenta o sucursal (401/403). La pantalla usa el motor anterior, como antes. */
+export class HibridoNoHabilitado extends Error {}
+/**
+ * AH2-077: el flujo híbrido aplica a cualquier sucursal. Sin Supabase (modo local o pruebas) no hay sesión que
+ * verificar, y solo la sucursal por defecto conserva el flujo híbrido de siempre; las demás usan el motor anterior.
+ */
+export function hibridoEnPantalla(sucursal:string,rechazado:boolean,conSupabase=!!supabase,cfg=configHibrido()){
+ return usaHibrido(sucursal,false,cfg)&&!rechazado&&(conSupabase||sucursal===SUCURSAL_POR_DEFECTO)
 }
 export type FuenteConfig='persistida'|'servicio'
 /**
@@ -50,7 +61,10 @@ export async function configuracionAutenticada(sucursal:string,signal?:AbortSign
   if(!session||session.user.id!==user.id||session.user.is_anonymous)throw new Error('La sesión cambió. Volvé a generar.')
   return session.access_token
  }
- const sesion=await pedirSesionPiloto(cfg.servicio,token,signal)
+ const sesion=await pedirSesionPiloto(cfg.servicio,token,signal,sucursal).catch((e:unknown)=>{
+  const status=(e as {status?:number})?.status
+  throw status===401||status===403?new HibridoNoHabilitado(e instanceof Error?e.message:'Sin acceso al motor híbrido.'):e
+ })
  if(sesion.usuario!==user.id||sesion.sucursal!==sucursal||getSucursalActual()!==sucursal)throw new Error('El servicio no corresponde a esta cuenta y sucursal.')
  // Solo las opciones privadas aprobadas. No se permite que el servidor reemplace reglas/contratos de pantalla.
  const opciones:OpcionesGeneracion={}
@@ -73,7 +87,6 @@ export async function configuracionAutenticada(sucursal:string,signal?:AbortSign
  return {opciones:efectivas,opcionesServicio:opciones,fuente,traza,filas:persistida.filas,tablaDisponible:persistida.disponible,token:await token(),servicio:cfg.servicio,usuario:user.id}
 }
 export function opcionesIntegradas(base:OpcionesGeneracion,privadas:OpcionesGeneracion,sucursal:string,semana:string,topes?:EdicionTopes):OpcionesGeneracion {
- if(sucursal!=='091')throw new Error('La activación inicial corresponde únicamente a la 091.')
  return {...base,...privadas,politica_recursos_version:1,sucursal_id:sucursal,semana,
   topes_caja_eventual_contrato:topes?editarTopes(privadas.topes_caja_eventual_contrato,sucursal,semana,topes,'edición del supervisor en Aliada Horarios'):privadas.topes_caja_eventual_contrato}
 }

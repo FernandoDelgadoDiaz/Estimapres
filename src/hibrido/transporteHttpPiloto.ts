@@ -4,14 +4,22 @@ import {canonico} from './contrato'
 import type {OpcionesGeneracion} from '../algoritmo/adapter'
 
 /** Identidad y configuración solo después de autenticar con el servicio. Permite arranque en frío. */
-export async function pedirSesionPiloto(url:string,token:()=>Promise<string>,signal?:AbortSignal){
+/**
+ * AH2-077: la sesión se pide para la sucursal activa (`?sucursal=`). Un servicio anterior a AH2-077 no conoce el
+ * parámetro (404): se reintenta sin él y la app compara la sucursal devuelta, así nunca se mezcla otra sucursal.
+ */
+export async function pedirSesionPiloto(url:string,token:()=>Promise<string>,signal?:AbortSignal,sucursal?:string){
  if(!/^https:\/\//.test(url))throw new Error('El servicio privado requiere HTTPS.')
  const jwt=await token();if(!jwt)throw new Error('Iniciá sesión nuevamente.')
  const ctrl=new AbortController(),cancelar=()=>ctrl.abort(signal?.reason)
  if(signal?.aborted)cancelar();else signal?.addEventListener('abort',cancelar,{once:true})
  const timer=setTimeout(()=>ctrl.abort(new Error('El servicio privado no respondió al iniciar.')),90000)
  try{
-  const r=await fetch(`${url.replace(/\/$/,'')}/v1/sesion`,{headers:{Authorization:`Bearer ${jwt}`},signal:ctrl.signal,cache:'no-store'})
+  const base=`${url.replace(/\/$/,'')}/v1/sesion`
+  const pedir=(u:string)=>fetch(u,{headers:{Authorization:`Bearer ${jwt}`},signal:ctrl.signal,cache:'no-store'})
+  let r=await pedir(sucursal?`${base}?sucursal=${encodeURIComponent(sucursal)}`:base)
+  if(sucursal&&r.status===404)r=await pedir(base)
+  if(r.status===403&&sucursal)throw Object.assign(new Error(`El motor híbrido todavía no está habilitado para la sucursal ${sucursal}.`),{status:r.status})
   if(!r.ok)throw Object.assign(new Error(`No se pudo verificar el acceso privado (${r.status}).`),{status:r.status})
   const s=await r.json()
   if(typeof s?.usuario!=='string'||!s.usuario||typeof s?.sucursal!=='string'||!s.sucursal||!s.configuracion||typeof s.configuracion!=='object'||Array.isArray(s.configuracion))throw new Error('La sesión privada no es válida.')

@@ -1,7 +1,7 @@
 import {afterEach,beforeAll,describe,expect,it,vi} from 'vitest'
 const auth=vi.hoisted(()=>({getUser:vi.fn(),getSession:vi.fn(),from:vi.fn()}))
 vi.mock('../../lib/supabase',()=>({supabase:{auth,from:auth.from}}))
-import {configuracionAutenticada,opcionesIntegradas,usaHibrido,verificarDatosActuales} from '../integracion'
+import {configuracionAutenticada,HibridoNoHabilitado,hibridoEnPantalla,opcionesIntegradas,usaHibrido,verificarDatosActuales} from '../integracion'
 import {generarSemanaIntegrada} from '../generacionIntegrada'
 import {validarResultadoSemana} from '../../utils/validacionSemana'
 import {semanaAFila,filaASemana} from '../../utils/almacen'
@@ -15,9 +15,17 @@ const user={id:'owner-synthetic',is_anonymous:false}
 afterEach(()=>vi.unstubAllGlobals())
 
 describe('activación acotada y sesión de la app existente',()=>{
- it('solo 091 con HTTPS y flag; rollback y otras sucursales no acceden al híbrido',()=>{
+ it('AH2-077: cualquier sucursal válida con HTTPS y flag; rollback, códigos inválidos o sin servicio no acceden',()=>{
   expect(usaHibrido('091',false,cfg)).toBe(true)
-  for(const [s,a,c] of [['092',false,cfg],['091',true,cfg],['091',false,{...cfg,habilitado:false}],['091',false,{...cfg,servicio:'http://inseguro'}]] as const)expect(usaHibrido(s,a,c)).toBe(false)
+  expect(usaHibrido('092',false,cfg)).toBe(true)
+  for(const [s,a,c] of [['',false,cfg],['09/1',false,cfg],['091',true,cfg],['091',false,{...cfg,habilitado:false}],['091',false,{...cfg,servicio:'http://inseguro'}]] as const)expect(usaHibrido(s,a,c)).toBe(false)
+ })
+ it('AH2-077: la pantalla usa el motor anterior si el servicio rechaza la cuenta o sucursal, o sin Supabase fuera de la sucursal por defecto',()=>{
+  expect(hibridoEnPantalla('092',false,true,cfg)).toBe(true)
+  expect(hibridoEnPantalla('092',true,true,cfg)).toBe(false)
+  expect(hibridoEnPantalla('092',false,false,cfg)).toBe(false)
+  expect(hibridoEnPantalla('091',false,false,cfg)).toBe(true)
+  expect(hibridoEnPantalla('091',false,true,{...cfg,habilitado:false})).toBe(false)
  })
  it('reutiliza Auth y exige la misma cuenta/sucursal verificada, sin enviar dotación al cargar config',async()=>{
   auth.getUser.mockResolvedValue({data:{user},error:null});auth.getSession.mockResolvedValue({data:{session:{user,access_token:'synthetic-token'}}})
@@ -34,6 +42,30 @@ describe('activación acotada y sesión de la app existente',()=>{
   auth.getUser.mockResolvedValue({data:{user:{...user,is_anonymous:true}}})
   await expect(configuracionAutenticada('091',undefined,cfg)).rejects.toThrow('sesión')
  })
+ it('AH2-077: pide la sesión de la sucursal activa; un servicio anterior o sin permiso nunca mezcla sucursales',async()=>{
+  auth.getUser.mockResolvedValue({data:{user},error:null});auth.getSession.mockResolvedValue({data:{session:{user,access_token:'synthetic-token'}}})
+  auth.from.mockReturnValue({select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),order:vi.fn().mockResolvedValue({data:[],error:null})})
+  const almacen=new Map<string,string>([['aliada_sucursal_actual','092']])
+  vi.stubGlobal('localStorage',{getItem:(k:string)=>almacen.get(k)??null,setItem:(k:string,v:string)=>void almacen.set(k,v)})
+  try{
+   const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({usuario:user.id,sucursal:'092',configuracion:{}})))
+   vi.stubGlobal('fetch',fetch)
+   const s=await configuracionAutenticada('092',undefined,cfg)
+   expect(fetch.mock.calls[0][0]).toBe('https://optimizer.example/v1/sesion?sucursal=092')
+   expect(s.opciones).toEqual({})
+   // Servicio anterior: no conoce el parámetro (404), se reintenta sin él y devuelve su única sucursal → se rechaza.
+   fetch.mockReset()
+   fetch.mockResolvedValueOnce(new Response('{}',{status:404})).mockResolvedValueOnce(new Response(JSON.stringify({usuario:user.id,sucursal:'091',configuracion:{}})))
+   await expect(configuracionAutenticada('092',undefined,cfg)).rejects.toThrow('cuenta y sucursal')
+   expect(fetch.mock.calls[1][0]).toBe('https://optimizer.example/v1/sesion')
+   fetch.mockReset();fetch.mockResolvedValue(new Response('{}',{status:403}))
+   const rechazo=configuracionAutenticada('092',undefined,cfg)
+   await expect(rechazo).rejects.toThrow('todavía no está habilitado para la sucursal 092')
+   await expect(rechazo).rejects.toBeInstanceOf(HibridoNoHabilitado)
+   fetch.mockReset();fetch.mockResolvedValue(new Response('{}',{status:401}))
+   await expect(configuracionAutenticada('092',undefined,cfg)).rejects.toBeInstanceOf(HibridoNoHabilitado)
+  }finally{vi.unstubAllGlobals()}
+ })
  it('relee Supabase y rechaza una copia anterior antes de optimizar',async()=>{
   auth.getUser.mockResolvedValue({data:{user},error:null})
   const q={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),order:vi.fn().mockResolvedValue({data:[],error:null})};auth.from.mockReturnValue(q)
@@ -45,7 +77,8 @@ describe('activación acotada y sesión de la app existente',()=>{
   const op=opcionesIntegradas({maxFrancosDia:2},{},'091','2026-11-23',{FULL:{activo:true,horas:12},PART:{activo:false,horas:8}})
   expect(op.maxFrancosDia).toBe(2)
   expect(op.topes_caja_eventual_contrato?.configuraciones[0]).toMatchObject({sucursalId:'091',FULL:{activo:true,horas:12},PART:{activo:false,horas:8}})
-  expect(()=>opcionesIntegradas({}, {},'092','2026-11-23')).toThrow('091')
+  // AH2-077: otra sucursal arma sus opciones con su propio código, sin heredar nada de la 091.
+  expect(opcionesIntegradas({}, {},'092','2026-11-23',{FULL:{activo:true,horas:12},PART:{activo:false,horas:8}}).topes_caja_eventual_contrato?.configuraciones[0]).toMatchObject({sucursalId:'092'})
  })
 })
 
@@ -68,7 +101,7 @@ describe('misma pantalla → contrato HTTP → resultado → historial/edición 
   vi.unstubAllGlobals()
  })
  it('conserva identidad y reglas en el resultado habitual, sin credenciales en el snapshot',()=>{
-  expect(generado.hibrido).toMatchObject({algoritmo:'ah2-hibrido-091-v1',entrada:{sucursal_id:'091',equilibrio_semanal_version:2}})
+  expect(generado.hibrido).toMatchObject({algoritmo:'ah2-hibrido-v1',entrada:{sucursal_id:'091',equilibrio_semanal_version:2}})
   // Regresión: con B elegido, la cobertura del resultado (y del PDF) es la medida por el orquestador, no 0.
   if(generado.hibrido!.origen==='B')expect(generado.porcentajeCobertura).toBeGreaterThan(0)
   expect(JSON.stringify(generado)).not.toContain('synthetic-token')

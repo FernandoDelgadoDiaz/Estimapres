@@ -101,7 +101,12 @@ export function ConfiguracionMotorPanel({sucursal}:{sucursal:string}){
  }
  async function prepararImportacion(){
   setError('');setAviso('')
-  try{const c=await configuracionAutenticada(sucursal);setImportacion(proponerImportacion(c.opcionesServicio,sucursal))}
+  try{
+   const c=await configuracionAutenticada(sucursal),propuesta=proponerImportacion(c.opcionesServicio,sucursal)
+   // AH2-077: una sucursal nueva no tiene configuración en el servicio; se carga con «Agregar».
+   if(!propuesta.length){setAviso('El servicio no tiene configuración para esta sucursal. Cargala abajo con «Agregar» (por ejemplo, la disponibilidad de caja de cada EVENTUAL).');return}
+   setImportacion(propuesta)
+  }
   catch(e){setError(e instanceof Error?e.message:'No se pudo leer la configuración del servicio.')}
  }
  const set=(p:Partial<Form>)=>setF({...f,...p})
