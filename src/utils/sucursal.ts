@@ -7,9 +7,40 @@
 export const SUCURSAL_POR_DEFECTO = '091'
 const CLAVE_SUCURSAL = 'aliada_sucursal_actual'
 
+const CLAVE_SUCURSAL_FIJA = 'aliada_sucursal_de_cuenta'
+
+/**
+ * AH2-078: cuentas por sucursal. Un usuario `supervisor<código>@aliadaapps.com` trabaja solo con su sucursal:
+ * la app la fija sola y no deja cambiarla. Las demás cuentas (propietario) eligen la sucursal como siempre.
+ */
+export const DOMINIO_CUENTAS_SUCURSAL = 'aliadaapps.com'
+export function sucursalDeCuenta(email: string | null | undefined): string | null {
+  const m = /^supervisor([A-Za-z0-9_-]{1,32})@(.+)$/i.exec(email?.trim() ?? '')
+  return m && m[2].toLowerCase() === DOMINIO_CUENTAS_SUCURSAL ? m[1] : null
+}
+
+/** Fija (o libera) la sucursal según la cuenta que inició sesión. */
+export function aplicarSucursalDeCuenta(email: string | null | undefined): void {
+  const fija = sucursalDeCuenta(email)
+  try {
+    if (fija) localStorage.setItem(CLAVE_SUCURSAL_FIJA, fija)
+    else localStorage.removeItem(CLAVE_SUCURSAL_FIJA)
+  } catch {
+    // sin localStorage: no-op
+  }
+}
+
+export function sucursalFija(): string | null {
+  try {
+    return localStorage.getItem(CLAVE_SUCURSAL_FIJA)?.trim() || null
+  } catch {
+    return null
+  }
+}
+
 export function getSucursalActual(): string {
   try {
-    return localStorage.getItem(CLAVE_SUCURSAL)?.trim() || SUCURSAL_POR_DEFECTO
+    return sucursalFija() || localStorage.getItem(CLAVE_SUCURSAL)?.trim() || SUCURSAL_POR_DEFECTO
   } catch {
     return SUCURSAL_POR_DEFECTO
   }

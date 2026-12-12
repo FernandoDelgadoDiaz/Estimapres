@@ -10,6 +10,7 @@ import HistorialPage from './pages/HistorialPage'
 import EfectividadPage from './pages/EfectividadPage'
 import LoginPage from './pages/LoginPage'
 import { useAuth } from './hooks/useAuth'
+import { aplicarSucursalDeCuenta } from './utils/sucursal'
 
 function App() {
   const auth = useAuth()
@@ -32,6 +33,8 @@ function App() {
     if (!auth.usuario || auth.usuario.esAnonimo) {
       return <LoginPage />
     }
+    // AH2-078: una cuenta de sucursal trabaja solo con su sucursal; antes de mostrar cualquier pantalla.
+    aplicarSucursalDeCuenta(auth.usuario.email)
   }
 
   return (
