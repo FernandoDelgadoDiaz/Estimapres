@@ -577,13 +577,12 @@ function validarReglasOperativas(
       const n=[...presencia.values()].filter(m=>m[d][slot]).length
       const a=[...auxCaja.values()].filter(m=>m[d]?.[slot]).length
       const ev=evCaja.filter(m=>m.slotsCajaPorDia[d]?.[slot]).length
-      if(n>2) v.push({codigo:'POLITICA_AUX_MULTIPLE',nivel:'DATOS',dia:d,detalle:'Generalización para más de dos AUX pendiente.'})
       if(slot<2 && op.aperturaSoloAux && demanda(d,slot)>0 && n===1 && !aperturaAuxUnicoAutorizada(op,d,slot)) v.push({codigo:'POLITICA_APERTURA_SUPERVISION',nivel:'DATOS',dia:d,detalle:'AUX único de apertura: falta supervisor distinto autorizado o la excepción local AH2-037 para esta franja.'})
       // AH2-070: un AUX en su tope de tramos del día que tendría que abrir uno nuevo no es elegible.
       const topeTramos=(id:string)=>{const cap=op.maxBloquesCajaAuxDia;if(cap===undefined)return false;const f=auxCaja.get(id)?.[d]??[]
         return !f[slot-1]&&!f[slot+1]&&f.filter((x,s)=>x&&!f[s-1]).length>=cap}
       const elegibleAux=op.maxBloquesCajaAuxDia===undefined||[...presencia].some(([id,m])=>m[d][slot]&&!topeTramos(id)&&id!==designadoDia(d))
-      if(slot>=2 && slot<=(sinAuxCierre?27:28) && n===2 && demanda(d,slot)>fp[d][slot] && a<1 && elegibleAux) v.push({codigo:'OP_PRIORIDAD_AUX',nivel:'OPERATIVA',dia:d,detalle:`AUX elegible sin caja con demanda residual; eventuales usados: ${ev}.`})
+      if(slot>=2 && slot<=(sinAuxCierre?27:28) && n>=2 && a<Math.min(n-1,demanda(d,slot)-fp[d][slot]) && elegibleAux) v.push({codigo:'OP_PRIORIDAD_AUX',nivel:'OPERATIVA',dia:d,detalle:`AUX elegible sin caja con demanda residual; eventuales usados: ${ev}.`})
     }
   }
   // AUX en caja fuera de su presencia / al cierre

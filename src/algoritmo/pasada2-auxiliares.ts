@@ -65,10 +65,8 @@ export function ejecutarPasada2(input: InputAlgoritmo, resultado_pasada1: Result
       const n=input.max_caja_eventual_slots?.[id];
       if (!Number.isInteger(n) || n! < 0 || n! > 210) violaciones_input.push({regla:'POLITICA-EV-COMPARACION-PENDIENTE',detalle:`Sin tope explícito o dato inválido; pendiente homologación de comparación AUX/EV: ${id}`});
     }
-    for (const dia of DIAS) for(let s=0;s<30;s++) {
-      const n=Object.values(input.presencia_aux).filter(m=>m[dia][s]!=='NO_PRESENTE').length;
-      if(n>2) violaciones_input.push({regla:'POLITICA-AUX-MULTIPLE',dia,detalle:`Más de dos AUX en slot ${s}: generalización pendiente de autorización.`});
-    }
+    // AH2-079 (decisión del propietario, 17/12/2026): con 3 o más AUX presentes rige la misma regla que con 2:
+    // al menos uno queda de pie supervisando y los demás pueden atender caja (con 3: dos sentados y uno parado).
   }
   // === PASO 2: asignación inicial = presencia (PARADO / NO_PRESENTE) ===
   const asignacion_aux: Record<string, AsignacionAux[][]> = {};
