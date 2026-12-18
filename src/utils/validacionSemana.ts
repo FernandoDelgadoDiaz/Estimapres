@@ -166,8 +166,14 @@ export function validarHorasAsignadas(
       })
       else for (const aviso of contrato.avisos) advertencias.push(`${persona.nombre}: ${aviso}`)
       const objetivo = ad?.modo === 'exacto' ? ad.horas : contrato.objetivoHoras
-      const faltan = objetivo === null ? 0 : Math.round(objetivo * 60) - asignados
-      if (faltan > 0) advertencias.push(`${persona.nombre}: ${horasLegibles(asignados)} asignadas de ${objetivo} h objetivo (faltan ${horasLegibles(faltan)}).`)
+      // AH2-080/081: un feriado pagado vale 5 h y no se trabaja; lo que queda se acota a lo que entra en los días
+      // abiertos (1 franco, jornadas de 8 h). Ese es el objetivo de trabajo de la semana.
+      const feriados = h.jornadas.filter(j => (j as { feriado?: boolean }).feriado).length
+      const trabajo = objetivo === null ? null : feriados ? Math.min(objetivo - 5 * feriados, 8 * Math.max(0, 6 - feriados)) : objetivo
+      const faltan = trabajo === null ? 0 : Math.round(trabajo * 60) - asignados
+      const detalleFeriado = feriados && objetivo !== null ? ` (${objetivo} h = ${trabajo} h de trabajo + ${5 * feriados} h de feriado${objetivo - 5 * feriados > trabajo! ? `; ${objetivo - 5 * feriados - trabajo!} h no entran en los días abiertos` : ''})` : ''
+      if (faltan > 0) advertencias.push(`${persona.nombre}: ${horasLegibles(asignados)} asignadas de ${trabajo} h ${feriados ? 'de trabajo' : 'objetivo'}${detalleFeriado} (faltan ${horasLegibles(faltan)}).`)
+      else if (detalleFeriado) advertencias.push(`${persona.nombre}: ${horasLegibles(asignados)} de trabajo${detalleFeriado}.`)
     }
   }
   return { violaciones, advertencias }

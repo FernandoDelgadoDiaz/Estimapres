@@ -248,15 +248,21 @@ export function feriadosPagados(diasCerrados: readonly number[] | undefined, fra
  * de sus horas de la semana queda para los días con el local abierto. */
 export const FERIADO_PART_SLOTS = 10
 
+/** AH2-081 · Máximo de medias horas de un PART en una semana con feriados pagados (1 franco, jornadas de 8 h). */
+export const maxSlotsConFeriados = (feriados: number) => 16 * Math.max(0, 7 - feriados - 1)
+
 /** AH2-075/080 · Contrato PART con feriados pagados: 5 h menos por feriado. */
 export function contratoConFeriados(c: ContratoSlots, feriados: number): ContratoSlots {
   if (!feriados || c.objetivoSlots === null) return c
   const menos = feriados * FERIADO_PART_SLOTS
+  // AH2-081: lo que queda tiene que entrar en los días que puede trabajar (7 − feriados − 1 franco, jornadas de 8 h).
+  const tope = maxSlotsConFeriados(feriados)
+  const f = (x: number) => Math.min(tope, Math.max(0, x - menos))
   return {
     ...c,
-    objetivoSlots: Math.max(0, c.objetivoSlots - menos),
-    maximoSlots: Math.max(0, c.maximoSlots - menos),
-    ...(c.minimoSlots !== undefined ? { minimoSlots: Math.max(0, c.minimoSlots - menos) } : {}),
-    ...(c.adicional ? { adicional: { ...c.adicional, maximoSlots: Math.max(0, c.adicional.maximoSlots - menos) } } : {}),
+    objetivoSlots: f(c.objetivoSlots),
+    maximoSlots: f(c.maximoSlots),
+    ...(c.minimoSlots !== undefined ? { minimoSlots: f(c.minimoSlots) } : {}),
+    ...(c.adicional ? { adicional: { ...c.adicional, maximoSlots: f(c.adicional.maximoSlots) } } : {}),
   }
 }
