@@ -37,9 +37,19 @@ describe('AH2-036/037 recursos',()=>{
   i.max_caja_eventual_slots={e:14};i.reservas_sector_eventual={e:Array.from({length:7},()=>Array.from({length:30},(_,s)=>s===14))}
   expect(apoyo(i).p3.horas_caja_por_eventual.e).toBe(3.5)
  })
- it('tres AUX exige generalización aprobada, no la inventa',()=>{
-  const i=entradaRecursos();i.presencia_aux.c=structuredClone(i.presencia_aux.a);i.colaboradores.push({id:'c',nombre:'c',rol:'AUX'});
-  expect(apoyo(i).p2.violaciones_input.some(v=>v.regla==='POLITICA-AUX-MULTIPLE')).toBe(true)
+ it('AH2-079: con tres AUX presentes, como máximo dos en caja y siempre uno de pie',()=>{
+  const i=entradaRecursos();i.presencia_aux.c=structuredClone(i.presencia_aux.a);i.colaboradores.push({id:'c',nombre:'c',rol:'AUX'})
+  i.demanda=i.demanda.map(f=>f.map((x,s)=>s>=2?Math.max(x,6):x))
+  const {p2}=apoyo(i)
+  expect(p2.violaciones_input.some(v=>/AUX-MULTIPLE/.test(v.regla))).toBe(false)
+  let tres=0
+  for(let d=0;d<7;d++)for(let s=2;s<28;s++){
+   const pres=Object.values(p2.asignacion_aux).filter(m=>m[d][s]!=='NO_PRESENTE')
+   const caja=pres.filter(m=>m[d][s]==='CAJA').length
+   if(pres.length>=1)expect(pres.length-caja).toBeGreaterThanOrEqual(1)
+   if(pres.length===3){tres++;expect(caja).toBeLessThanOrEqual(2)}
+  }
+  expect(tres).toBeGreaterThan(0)
  })
  it('validador UI rechaza eventual cuando un AUX puede cubrir la misma franja',()=>{
   const i=entradaRecursos();const aux=[{id:'a',nombre:'a',activo:true,horarioSemanal:Array(7).fill('08:00-16:00')},{id:'b',nombre:'b',activo:true,horarioSemanal:Array(7).fill('15:00-22:00')}]
