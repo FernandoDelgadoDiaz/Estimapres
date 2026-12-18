@@ -244,10 +244,14 @@ export function feriadosPagados(diasCerrados: readonly number[] | undefined, fra
   return (diasCerrados ?? []).filter(d => d !== francoFijo).length
 }
 
-/** AH2-075 · Contrato PART con feriados pagados: una jornada promedio (objetivo ÷ 6, en medias horas) menos por feriado. */
+/** AH2-080 · Horas que vale un feriado pagado para un PART: 5 h (10 medias horas), el mínimo de una jornada. Así el resto
+ * de sus horas de la semana queda para los días con el local abierto. */
+export const FERIADO_PART_SLOTS = 10
+
+/** AH2-075/080 · Contrato PART con feriados pagados: 5 h menos por feriado. */
 export function contratoConFeriados(c: ContratoSlots, feriados: number): ContratoSlots {
   if (!feriados || c.objetivoSlots === null) return c
-  const menos = feriados * Math.floor(c.objetivoSlots / 6 + 0.5)
+  const menos = feriados * FERIADO_PART_SLOTS
   return {
     ...c,
     objetivoSlots: Math.max(0, c.objetivoSlots - menos),
