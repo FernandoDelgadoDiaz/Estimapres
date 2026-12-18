@@ -248,5 +248,5 @@ export function marcarFeriados<H extends { colaboradorId: string; jornadas: Arra
   return horarios
 }
 
-/** Media horas que se descuentan a un PART por cada feriado que no es su franco: una jornada promedio (horas ÷ 6). */
-export const descuentoFeriadoPartSlots = (objetivoSlots: number) => Math.floor(objetivoSlots / 6 + 0.5)
+/** Media horas que se descuentan a un PART por cada feriado que no es su franco: 5 h (AH2-080). */
+export const descuentoFeriadoPartSlots = (_objetivoSlots?: number) => 10

@@ -349,7 +349,7 @@ function francoFijoDe(exc: ExcepcionSemanal[], id: string, nombre: string): numb
 
 /**
  * AH2-075: reglas de contrato con feriados pagados. FULL: una jornada de 8 h menos por feriado (48 → 40 h; la de 8 h
- * pudo ser cortada). PART: una jornada promedio menos (objetivo ÷ 6, en medias horas) en los límites semanales.
+ * pudo ser cortada). PART: 5 h menos por feriado en los límites semanales (AH2-080).
  */
 function conFeriados(r: ReglasContrato, pagados: number, contrato: 'FULL' | 'PART', ad?: { modo: 'exacto' | 'hasta'; horas: number; fichaHoras?: number }): ReglasContrato {
   if (!pagados) return r
@@ -364,8 +364,7 @@ function conFeriados(r: ReglasContrato, pagados: number, contrato: 'FULL' | 'PAR
     }
   }
   if (!ad) return r
-  const base = ad.modo === 'exacto' ? ad.horas : ad.fichaHoras ?? ad.horas
-  const menos = pagados * Math.floor(base * 2 / 6 + 0.5) / 2
+  const menos = pagados * 5 // AH2-080: un feriado pagado vale 5 h para un PART
   return {
     ...r, horasSemanaMax: r.horasSemanaMax - menos,
     ...(r.horasSemanaExactas !== undefined ? { horasSemanaExactas: r.horasSemanaExactas - menos } : {}),
