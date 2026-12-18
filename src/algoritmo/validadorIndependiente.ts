@@ -365,10 +365,12 @@ function conFeriados(r: ReglasContrato, pagados: number, contrato: 'FULL' | 'PAR
   }
   if (!ad) return r
   const menos = pagados * 5 // AH2-080: un feriado pagado vale 5 h para un PART
+  const tope = 8 * Math.max(0, 7 - pagados - 1) // AH2-081: lo que entra en los días que puede trabajar
+  const f = (x: number) => Math.min(tope, x - menos)
   return {
-    ...r, horasSemanaMax: r.horasSemanaMax - menos,
-    ...(r.horasSemanaExactas !== undefined ? { horasSemanaExactas: r.horasSemanaExactas - menos } : {}),
-    ...(r.horasSemanaMin !== undefined ? { horasSemanaMin: r.horasSemanaMin - menos } : {}),
+    ...r, horasSemanaMax: f(r.horasSemanaMax),
+    ...(r.horasSemanaExactas !== undefined ? { horasSemanaExactas: f(r.horasSemanaExactas) } : {}),
+    ...(r.horasSemanaMin !== undefined ? { horasSemanaMin: f(r.horasSemanaMin) } : {}),
   }
 }
 

@@ -62,6 +62,11 @@ import { es } from 'date-fns/locale'
 type Paso = 'upload' | 'revisar' | 'resultado'
 const VistaDemanda = memo(PreviewNecesidad)
 
+/** AH2-081: lo único que falla son mínimos de cajeros (una meta: sin gente no se alcanza). Se puede guardar igual. */
+function soloMinimosCajeros(v: Array<{ codigo: string }>): boolean {
+  return v.length > 0 && v.every(x => x.codigo === 'OP_MIN_CAJEROS')
+}
+
 export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string }) {
   const [paso, setPaso] = useState<Paso>('upload')
   const [tablasVisibles, setTablasVisibles] = useState(0)
@@ -1255,23 +1260,25 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
           {/* Pasar una prueba a producción tal cual, sin regenerar (otra generación puede no salir igual). */}
           {!semanaGuardadaId && !hayPendiente && modoPrueba && resultado && guardarPrueba.current && validacion && (() => {
             const cumple = validacion.violaciones.length === 0
+            const igual = soloMinimosCajeros(validacion.violaciones)
             return (
               <section data-testid="prueba-a-produccion" style={{ borderRadius: '16px', padding: '14px 20px', fontSize: '14px',
                 background: 'var(--surface)', border: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                 <p style={{ margin: 0, flex: '1 1 380px' }}>
                   {cumple ? '¿Te sirve esta prueba? Podés guardarla tal cual como el horario de la semana (versión nueva).'
+                    : igual ? 'Lo único que no se cumple es algún mínimo de cajeros: podés guardarla igual (queda el aviso).'
                     : 'Esta prueba no cumple todas las reglas: corregila en «Horario por persona» para poder guardarla.'}
                 </p>
-                <button type="button" data-testid="guardar-prueba" disabled={!cumple}
+                <button type="button" data-testid="guardar-prueba" disabled={!cumple && !igual}
                   onClick={() => {
                     if (!resultado || !guardarPrueba.current) return
-                    if (!window.confirm('Se guarda esta prueba, tal cual se ve, como versión nueva de la semana y pasa a ser la vigente. ¿Continuar?')) return
+                    if (!window.confirm(`Se guarda esta prueba, tal cual se ve, como versión nueva de la semana y pasa a ser la vigente.${igual ? ' No se cumple algún mínimo de cajeros.' : ''} ¿Continuar?`)) return
                     setSemanaGuardadaId(guardarPrueba.current(resultado))
                     guardarPrueba.current = null
                   }}
                   style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', fontWeight: 700, fontSize: '14px',
-                    background: cumple ? 'var(--accent-strong)' : '#e5e7eb', color: cumple ? '#fff' : '#6b7280', cursor: cumple ? 'pointer' : 'not-allowed' }}>
-                  Pasar a producción
+                    background: cumple || igual ? 'var(--accent-strong)' : '#e5e7eb', color: cumple || igual ? '#fff' : '#6b7280', cursor: cumple || igual ? 'pointer' : 'not-allowed' }}>
+                  {cumple ? 'Pasar a producción' : 'Pasar a producción igual'}
                 </button>
               </section>
             )
@@ -1279,6 +1286,7 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
           {/* AH2-047: si no se guardó por incumplir reglas, decirlo claro y permitir guardarlo al corregirlo. */}
           {!semanaGuardadaId && hayPendiente && validacion && (() => {
             const corregido = validacion.violaciones.length === 0
+            const igual = soloMinimosCajeros(validacion.violaciones)
             return (
               <section data-testid="no-guardado" role="alert" style={{
                 borderRadius: '16px', padding: '16px 20px', fontSize: '14px',
@@ -1295,20 +1303,23 @@ export default function NuevaSemanaPage({ autorSesion }: { autorSesion?: string 
                       <ul style={{ margin: '6px 0 0', paddingLeft: '18px' }}>
                         {validacion.violaciones.slice(0, 20).map((v, i) => <li key={i}>{v.detalle}</li>)}
                       </ul>
-                      <p style={{ margin: '8px 0 0' }}>Corregilo en «Horario por persona» (clic en el día) y después tocá «Guardar horario».</p>
+                      <p style={{ margin: '8px 0 0' }}>{igual
+                        ? 'Lo único que no se cumple es algún mínimo de cajeros (no hay gente para llegar). Podés guardarlo igual: el aviso queda en el horario.'
+                        : 'Corregilo en «Horario por persona» (clic en el día) y después tocá «Guardar horario».'}</p>
                     </>
                   )}
                 </div>
-                <button type="button" data-testid="guardar-pendiente" disabled={!corregido || !resultado}
+                <button type="button" data-testid="guardar-pendiente" disabled={(!corregido && !igual) || !resultado}
                   onClick={() => {
                     if (!resultado || !guardarPendiente.current) return
+                    if (!corregido && !window.confirm('Se guarda el horario aunque no se cumple algún mínimo de cajeros. ¿Continuar?')) return
                     setSemanaGuardadaId(guardarPendiente.current(resultado))
                     guardarPendiente.current = null
                     setHayPendiente(false)
                   }}
                   style={{ padding: '10px 18px', borderRadius: '10px', border: 'none', fontWeight: 700, fontSize: '14px',
-                    background: corregido ? 'var(--accent-strong)' : '#e5e7eb', color: corregido ? '#fff' : '#6b7280', cursor: corregido ? 'pointer' : 'not-allowed' }}>
-                  Guardar horario
+                    background: corregido || igual ? 'var(--accent-strong)' : '#e5e7eb', color: corregido || igual ? '#fff' : '#6b7280', cursor: corregido || igual ? 'pointer' : 'not-allowed' }}>
+                  {corregido ? 'Guardar horario' : 'Guardar igual'}
                 </button>
               </section>
             )
