@@ -184,11 +184,13 @@ describe('AH2-075 · quien no puede trabajar el día de cierre anticipado', () =
 })
 
 describe('AH2-080 · feriado pagado de un PART', () => {
-  it('vale 5 h: un PART de 46 h con un feriado trabaja 41 h los días abiertos', async () => {
+  it('vale 5 h y lo que queda se acota a 5 días de 8 h (AH2-081): 46 h → 40 h', async () => {
     const { contratoConFeriados, FERIADO_PART_SLOTS } = await import('../contratos')
     expect(FERIADO_PART_SLOTS).toBe(10)
     const c = contratoConFeriados({ objetivoSlots: 92, maximoSlots: 92, adicional: { modo: 'exacto', maximoSlots: 92 } } as never, 1)
-    expect(c.objetivoSlots).toBe(82)
-    expect(c.maximoSlots).toBe(82)
+    expect(c.objetivoSlots).toBe(80)
+    expect(c.maximoSlots).toBe(80)
+    // 36 h: 31 h, entra sin acotar
+    expect(contratoConFeriados({ objetivoSlots: 72, maximoSlots: 72 } as never, 1).objetivoSlots).toBe(62)
   })
 })
